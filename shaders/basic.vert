@@ -6,16 +6,22 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTexCoord;
 layout(location = 3) in vec3 aColor;
 
-uniform mat4 uModel;       // posição, rotação e escala do objeto no mundo
-uniform mat4 uView;        // ponto de vista da câmera
-uniform mat4 uProjection;  // perspectiva
+uniform mat4 uModel;         // posição, rotação e escala do objeto no mundo
+uniform mat3 uNormalMatrix;  // gira as normais junto com o objeto
+uniform mat4 uView;          // ponto de vista da câmera
+uniform mat4 uProjection;    // perspectiva
 
+out vec3 vWorldPosition;  // posição do ponto no mundo (para o brilho especular)
+out vec3 vNormal;         // normal no mundo (para a iluminação)
 out vec2 vTexCoord;
 out vec3 vColor;
 
 void main() {
+    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    vNormal = uNormalMatrix * aNormal;
     vTexCoord = aTexCoord;
     vColor = aColor;
-    // Objeto -> mundo -> câmera -> tela
-    gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
+    // Mundo -> câmera -> tela
+    gl_Position = uProjection * uView * worldPosition;
 }

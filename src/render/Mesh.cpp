@@ -88,24 +88,23 @@ Mesh Mesh::createCube() {
     std::vector<unsigned int> indices;
 
     // Acrescenta uma face quadrada. Os cantos vêm em ordem anti-horária vistos
-    // de fora do cubo. shade escurece a face: enquanto não há iluminação
-    // (etapa 5), faces com tons diferentes deixam ver que é um cubo.
-    auto addFace = [&](const glm::vec3& normal, const glm::vec3 (&corners)[4], float shade) {
+    // de fora do cubo; a normal é a mesma nos 4 cantos (face lisa).
+    auto addFace = [&](const glm::vec3& normal, const glm::vec3 (&corners)[4]) {
         unsigned int first = static_cast<unsigned int>(vertices.size());
         const glm::vec2 uvs[4] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
         for (int i = 0; i < 4; i++) {
-            vertices.push_back({corners[i], normal, uvs[i], glm::vec3(shade)});
+            vertices.push_back({corners[i], normal, uvs[i]});
         }
         indices.insert(indices.end(), {first, first + 1, first + 2, first + 2, first + 3, first});
     };
 
     const float h = 0.5f;  // metade do lado
-    addFace({0, 1, 0}, {{-h, 1, h}, {h, 1, h}, {h, 1, -h}, {-h, 1, -h}}, 1.0f);      // cima
-    addFace({0, -1, 0}, {{-h, 0, -h}, {h, 0, -h}, {h, 0, h}, {-h, 0, h}}, 0.5f);     // baixo
-    addFace({0, 0, 1}, {{-h, 0, h}, {h, 0, h}, {h, 1, h}, {-h, 1, h}}, 0.8f);        // frente (+Z)
-    addFace({0, 0, -1}, {{h, 0, -h}, {-h, 0, -h}, {-h, 1, -h}, {h, 1, -h}}, 0.8f);   // trás (-Z)
-    addFace({1, 0, 0}, {{h, 0, h}, {h, 0, -h}, {h, 1, -h}, {h, 1, h}}, 0.65f);       // direita (+X)
-    addFace({-1, 0, 0}, {{-h, 0, -h}, {-h, 0, h}, {-h, 1, h}, {-h, 1, -h}}, 0.65f);  // esquerda (-X)
+    addFace({0, 1, 0}, {{-h, 1, h}, {h, 1, h}, {h, 1, -h}, {-h, 1, -h}});      // cima
+    addFace({0, -1, 0}, {{-h, 0, -h}, {h, 0, -h}, {h, 0, h}, {-h, 0, h}});     // baixo
+    addFace({0, 0, 1}, {{-h, 0, h}, {h, 0, h}, {h, 1, h}, {-h, 1, h}});        // frente (+Z)
+    addFace({0, 0, -1}, {{h, 0, -h}, {-h, 0, -h}, {-h, 1, -h}, {h, 1, -h}});   // trás (-Z)
+    addFace({1, 0, 0}, {{h, 0, h}, {h, 0, -h}, {h, 1, -h}, {h, 1, h}});        // direita (+X)
+    addFace({-1, 0, 0}, {{-h, 0, -h}, {-h, 0, h}, {-h, 1, h}, {-h, 1, -h}});   // esquerda (-X)
 
     return Mesh(vertices, indices);
 }

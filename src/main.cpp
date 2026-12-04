@@ -130,14 +130,25 @@ int main(int argc, char** argv) {
             basicShader.setMat4("uProjection", projection);
             basicShader.setInt("uTexture", 0);
 
+            // Luz do sol e luz ambiente (iguais para todos os objetos)
+            basicShader.setVec3("uSunDirection", config::kSunDirection);
+            basicShader.setVec3("uSunColor", config::kSunColor);
+            basicShader.setVec3("uSkyAmbient", config::kSkyAmbient);
+            basicShader.setVec3("uGroundAmbient", config::kGroundAmbient);
+            basicShader.setFloat("uShininess", config::kShininess);
+            basicShader.setVec3("uCameraPosition", camera.position());
+
             // Chão: já está na posição certa, então a matriz do modelo é a identidade.
             basicShader.setMat4("uModel", glm::mat4(1.0f));
+            basicShader.setMat3("uNormalMatrix", glm::mat3(1.0f));
             basicShader.setVec3("uMaterialColor", glm::vec3(1.0f));
             basicShader.setInt("uUseTexture", 1);
+            basicShader.setFloat("uSpecularStrength", 0.0f);  // grama é fosca: sem brilho
             groundTexture.bind(0);
             ground.draw();
 
             // Construções, cercas, plantas e animais do scene.txt
+            basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
             scene.draw(basicShader);
 
             // O céu vai por último: só aparece onde nada foi desenhado.

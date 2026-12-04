@@ -42,6 +42,14 @@ inline const glm::vec3 kGroundFallbackColorB(0.30f, 0.53f, 0.21f);
 // Modelos
 inline const glm::vec3 kMissingModelColor(1.0f, 0.0f, 1.0f);  // magenta: cubo de modelo faltando
 
+// Iluminação (Blinn-Phong). Cores em valores lineares (antes da correção de gama).
+inline const glm::vec3 kSunDirection(0.45f, 0.75f, 0.5f);  // aponta para o sol (alto, à direita)
+inline const glm::vec3 kSunColor(1.0f, 0.95f, 0.85f);      // branco levemente amarelado
+inline const glm::vec3 kSkyAmbient(0.32f, 0.36f, 0.42f);   // luz ambiente vinda do céu (azulada)
+inline const glm::vec3 kGroundAmbient(0.16f, 0.15f, 0.12f);  // luz ambiente refletida pelo chão
+constexpr float kSpecularStrength = 0.15f;  // brilho fraco: os modelos são foscos
+constexpr float kShininess = 32.0f;
+
 // Cena e céu
 constexpr const char* kAssetsDir = "assets";  // os modelos do scene.txt são relativos a esta pasta
 constexpr const char* kSceneFile = "assets/scene.txt";

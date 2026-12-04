@@ -96,7 +96,7 @@ Os caminhos da textura do chão, do céu e do `scene.txt` ficam em `src/Config.h
 | 2 | Shaders, câmera e chão | Feita |
 | 3 | Carregamento com Assimp | Feita |
 | 4 | Cena por arquivo e skybox | Feita |
-| 5 | Iluminação | |
+| 5 | Iluminação | Feita |
 | 6 | Colisão e limites | |
 | 7 | Interação e áudio | |
 | 8 | Passeio dos animais | |
@@ -111,6 +111,6 @@ Os caminhos da textura do chão, do céu e do `scene.txt` ficam em `src/Config.h
 | `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS), `Paths` (caminhos dos arquivos do projeto) |
 | `src/render/` | `Shader` (compila os shaders), `Texture` (carrega imagens), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar), `Skybox` (céu com foto 360°) |
 | `src/scene/` | `Camera` (câmera em primeira pessoa), `Entity` (modelo com posição, giro e escala), `Scene` (lê o `scene.txt`) |
-| `shaders/` | `basic` (cor com textura, cor do material e cor por vértice) e `skybox` (converte a direção do olhar em coordenadas da foto 360°) |
+| `shaders/` | `basic` (Blinn-Phong com sol direcional, luz ambiente do céu e do chão, textura, cor do material e cor por vértice, correção de gama) e `skybox` (converte a direção do olhar em coordenadas da foto 360°) |
 | `assets/` | `scene.txt` e os modelos, texturas e sons baixados pela equipe |
 | `external/glad/` | Carregador das funções do OpenGL, gerado pelo glad |

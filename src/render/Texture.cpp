@@ -78,7 +78,11 @@ void Texture::upload(int width, int height, const unsigned char* pixels) {
         glGenTextures(1, &id_);
     }
     glBindTexture(GL_TEXTURE_2D, id_);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    // SRGB: as imagens guardam cores em sRGB (o espaço do monitor). Com este
+    // formato, o OpenGL converte para valores lineares ao ler no shader, que
+    // é onde a iluminação precisa ser calculada.
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 pixels);
 
     // Mipmaps: cópias menores da imagem, usadas para o que está longe.
     // Sem elas o chão no horizonte fica cheio de "chuvisco".

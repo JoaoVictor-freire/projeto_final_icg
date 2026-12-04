@@ -21,6 +21,10 @@ glm::mat4 Entity::modelMatrix() const {
 }
 
 void Entity::draw(const Shader& shader) const {
-    shader.setMat4("uModel", modelMatrix());
+    glm::mat4 model = modelMatrix();
+    shader.setMat4("uModel", model);
+    // Matriz normal: a inversa transposta da parte 3x3 da matriz do modelo.
+    // Mantém as normais perpendiculares às faces mesmo com escala.
+    shader.setMat3("uNormalMatrix", glm::transpose(glm::inverse(glm::mat3(model))));
     model_->draw(shader);
 }
