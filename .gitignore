@@ -1,0 +1,16 @@
+# Pastas de build do CMake
+build/
+build-*/
+cmake-build-*/
+out/
+
+# IDEs e editores
+.vscode/
+.idea/
+.vs/
+*.user
+CMakeUserPresets.json
+
+# Sistema
+.DS_Store
+Thumbs.db
