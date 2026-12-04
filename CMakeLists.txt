@@ -123,6 +123,7 @@ add_executable(fazenda
   src/render/Model.cpp
   src/render/Skybox.cpp
   src/scene/Camera.cpp
+  src/scene/Collision.cpp
   src/scene/Entity.cpp
   src/scene/Scene.cpp
 )
@@ -140,3 +141,16 @@ if(MSVC)
 else()
   target_compile_options(fazenda PRIVATE -Wall -Wextra)
 endif()
+
+# ---------------------------------------------------------------------------
+# Testes (só da lógica que não precisa de janela): ctest --test-dir build
+# ---------------------------------------------------------------------------
+
+enable_testing()
+add_executable(fazenda_testes
+  tests/testes.cpp
+  src/scene/Collision.cpp
+)
+target_include_directories(fazenda_testes PRIVATE src)
+target_link_libraries(fazenda_testes PRIVATE glm)
+add_test(NAME testes COMMAND fazenda_testes)

@@ -61,6 +61,15 @@ void Scene::draw(const Shader& shader) const {
     }
 }
 
+std::vector<Circle> Scene::collisionCircles() const {
+    std::vector<Circle> circles;
+    for (const auto& entity : entities_) {
+        std::vector<Circle> entityCircles = entity->collisionCircles();
+        circles.insert(circles.end(), entityCircles.begin(), entityCircles.end());
+    }
+    return circles;
+}
+
 std::shared_ptr<const Model> Scene::getModel(const std::string& relativePath) {
     auto found = models_.find(relativePath);
     if (found != models_.end()) {

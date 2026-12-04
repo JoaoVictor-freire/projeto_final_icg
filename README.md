@@ -42,6 +42,8 @@ No Windows, o executável fica em `build\Debug\fazenda.exe`. Para uma versão ot
 
 O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS atual.
 
+A câmera não atravessa construções, cercas, árvores, pedras e animais, e não sai do terreno de 100 × 100. Para a colisão, cada objeto vira uma fileira de círculos no chão; objetos com menos de 0,7 de altura (alfaces, abóboras) não bloqueiam a passagem.
+
 ## Editar a fazenda
 
 A fazenda é montada a partir de [assets/scene.txt](assets/scene.txt), um objeto por linha:
@@ -58,6 +60,15 @@ vaca     models/animals/Cow.fbx     -23    0  -13   30     0.0031
 - `rotY`: giro em graus em torno do eixo vertical. `escala`: multiplica o tamanho do modelo.
 
 Basta salvar o arquivo e abrir o programa de novo, sem recompilar. Linhas com erro são avisadas no console com o número da linha. Ao carregar cada modelo, o console mostra o tamanho dele no arquivo, o que ajuda a escolher a escala.
+
+### Testes
+
+A lógica que não depende de janela (por enquanto, a colisão) tem testes automáticos:
+
+```sh
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
 
 ### Opções da linha de comando
 
@@ -97,7 +108,7 @@ Os caminhos da textura do chão, do céu e do `scene.txt` ficam em `src/Config.h
 | 3 | Carregamento com Assimp | Feita |
 | 4 | Cena por arquivo e skybox | Feita |
 | 5 | Iluminação | Feita |
-| 6 | Colisão e limites | |
+| 6 | Colisão e limites | Feita |
 | 7 | Interação e áudio | |
 | 8 | Passeio dos animais | |
 | 9 (opcional) | Animação esquelética | |
@@ -110,7 +121,8 @@ Os caminhos da textura do chão, do céu e do `scene.txt` ficam em `src/Config.h
 | `src/Config.h` | Constantes ajustáveis (tamanho da janela, cores, velocidades, caminhos dos assets) |
 | `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS), `Paths` (caminhos dos arquivos do projeto) |
 | `src/render/` | `Shader` (compila os shaders), `Texture` (carrega imagens), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar), `Skybox` (céu com foto 360°) |
-| `src/scene/` | `Camera` (câmera em primeira pessoa), `Entity` (modelo com posição, giro e escala), `Scene` (lê o `scene.txt`) |
+| `src/scene/` | `Camera` (câmera em primeira pessoa), `Entity` (modelo com posição, giro, escala e círculos de colisão), `Scene` (lê o `scene.txt`), `Collision` (círculos no plano XZ e limites do terreno) |
+| `tests/` | Testes automáticos da colisão (`ctest`) |
 | `shaders/` | `basic` (Blinn-Phong com sol direcional, luz ambiente do céu e do chão, textura, cor do material e cor por vértice, correção de gama) e `skybox` (converte a direção do olhar em coordenadas da foto 360°) |
 | `assets/` | `scene.txt` e os modelos, texturas e sons baixados pela equipe |
 | `external/glad/` | Carregador das funções do OpenGL, gerado pelo glad |

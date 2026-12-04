@@ -2,10 +2,13 @@
 #include <GLFW/glfw3.h>
 #include <glm/mat4x4.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <string>
+#include <vector>
 
 #include "Config.h"
 #include "core/Input.h"
@@ -17,12 +20,25 @@
 #include "render/Skybox.h"
 #include "render/Texture.h"
 #include "scene/Camera.h"
+#include "scene/Collision.h"
 #include "scene/Scene.h"
 
 namespace {
 
-// Lê o mouse e as teclas WASD/Shift e move a câmera.
-void updateCamera(Camera& camera, const Input& input, float deltaTime) {
+// Colisão: no chão, a câmera é um círculo de raio kCameraRadius. Empurra a
+// câmera para fora dos obstáculos e para dentro do terreno.
+void keepCameraOutOfObstacles(Camera& camera, const std::vector<Circle>& obstacles) {
+    glm::vec3 position = camera.position();
+    glm::vec2 groundPosition(position.x, position.z);
+    groundPosition = pushOutOfCircles(groundPosition, config::kCameraRadius, obstacles);
+    groundPosition = clampToTerrain(groundPosition, config::kCameraRadius, config::kTerrainSize);
+    camera.setPosition(glm::vec3(groundPosition.x, position.y, groundPosition.y));
+}
+
+// Lê o mouse e as teclas WASD/Shift e move a câmera, sem atravessar os
+// obstáculos nem sair do terreno.
+void updateCamera(Camera& camera, const Input& input, const std::vector<Circle>& obstacles,
+                  float deltaTime) {
     camera.rotate(input.mouseDelta());
 
     glm::vec2 direction(0.0f);  // x: direita/esquerda, y: frente/trás
@@ -35,7 +51,15 @@ void updateCamera(Camera& camera, const Input& input, float deltaTime) {
     if (input.isKeyDown(GLFW_KEY_LEFT_SHIFT) || input.isKeyDown(GLFW_KEY_RIGHT_SHIFT)) {
         speed *= config::kRunMultiplier;
     }
-    camera.moveOnGround(direction, speed * deltaTime);
+
+    // Anda em passos pequenos, checando a colisão a cada passo. Assim nem um
+    // quadro lento (deltaTime grande) deixa a câmera pular uma cerca fina.
+    float distance = speed * deltaTime;
+    int steps = std::max(1, static_cast<int>(std::ceil(distance / config::kCollisionStep)));
+    for (int i = 0; i < steps; i++) {
+        camera.moveOnGround(direction, distance / static_cast<float>(steps));
+        keepCameraOutOfObstacles(camera, obstacles);
+    }
 }
 
 // Opções da linha de comando, úteis para testar e para tirar fotos da cena:
@@ -112,7 +136,7 @@ int main(int argc, char** argv) {
 
             // 2. Atualizar com deltaTime
             time.update();
-            updateCamera(camera, input, time.deltaTime());
+            updateCamera(camera, input, scene.collisionCircles(), time.deltaTime());
             if (time.fpsUpdated()) {
                 window.setTitle(std::string(config::kWindowTitle) + " | " +
                                 std::to_string(time.fps()) + " FPS");

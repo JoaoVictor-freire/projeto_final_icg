@@ -2,14 +2,24 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <cmath>
 #include <utility>
 
+#include "Config.h"
 #include "render/Model.h"
 #include "render/Shader.h"
 
 Entity::Entity(std::shared_ptr<const Model> model, const glm::vec3& position,
                float rotationYDegrees, float scale)
-    : model_(std::move(model)), position_(position), rotationY_(rotationYDegrees), scale_(scale) {}
+    : model_(std::move(model)), position_(position), rotationY_(rotationYDegrees), scale_(scale) {
+    // Pegada do objeto no chão: a caixa do modelo vista de cima, com a escala.
+    glm::vec3 min = model_->boundsMin() * scale_;
+    glm::vec3 max = model_->boundsMax() * scale_;
+    if (max.y - min.y >= config::kStepOverHeight) {
+        localCircles_ = circlesForRectangle(glm::vec2(min.x, min.z), glm::vec2(max.x, max.z),
+                                            config::kMinCollisionRadius);
+    }
+}
 
 glm::mat4 Entity::modelMatrix() const {
     // As transformações valem da última para a primeira: primeiro a escala,
@@ -27,4 +37,21 @@ void Entity::draw(const Shader& shader) const {
     // Mantém as normais perpendiculares às faces mesmo com escala.
     shader.setMat3("uNormalMatrix", glm::transpose(glm::inverse(glm::mat3(model))));
     model_->draw(shader);
+}
+
+std::vector<Circle> Entity::collisionCircles() const {
+    std::vector<Circle> circles;
+    for (const Circle& local : localCircles_) {
+        circles.push_back({toWorldXZ(local.center), local.radius});
+    }
+    return circles;
+}
+
+glm::vec2 Entity::toWorldXZ(const glm::vec2& local) const {
+    // Mesmo giro da glm::rotate em torno do eixo Y; depois soma a posição.
+    float angle = glm::radians(rotationY_);
+    float c = std::cos(angle);
+    float s = std::sin(angle);
+    return glm::vec2(position_.x + c * local.x + s * local.y,
+                     position_.z - s * local.x + c * local.y);
 }

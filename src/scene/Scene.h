@@ -20,6 +20,9 @@ public:
 
     void draw(const Shader& shader) const;
 
+    // Todos os círculos de colisão da cena, nas posições atuais.
+    std::vector<Circle> collisionCircles() const;
+
 private:
     // Devolve o modelo pedido, carregando o arquivo só na primeira vez.
     std::shared_ptr<const Model> getModel(const std::string& relativePath);

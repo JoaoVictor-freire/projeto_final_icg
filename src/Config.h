@@ -31,6 +31,12 @@ constexpr float kFarPlane = 300.0f;        // nada mais longe que isso é desenh
 inline const glm::vec3 kCameraStart(0.0f, kEyeHeight, 0.0f);
 constexpr float kCameraStartYaw = -90.0f;  // -90° = olhando para -Z
 
+// Colisão (no plano XZ)
+constexpr float kCameraRadius = 0.3f;        // "largura" da câmera: distância mínima dos objetos
+constexpr float kStepOverHeight = 0.7f;      // objetos mais baixos que isso não bloqueiam a passagem
+constexpr float kMinCollisionRadius = 0.25f;  // raio mínimo dos círculos (cercas são muito finas)
+constexpr float kCollisionStep = 0.1f;        // maior passo da câmera entre duas checagens
+
 // Terreno
 constexpr float kTerrainSize = 100.0f;      // lado do terreno quadrado, em unidades
 constexpr float kGroundTextureTile = 4.0f;  // a textura do chão se repete a cada 4 unidades

@@ -24,6 +24,7 @@ public:
     glm::mat4 projectionMatrix(float aspectRatio) const;
 
     const glm::vec3& position() const { return position_; }
+    void setPosition(const glm::vec3& position) { position_ = position; }
     const glm::vec3& front() const { return front_; }
 
 private:
