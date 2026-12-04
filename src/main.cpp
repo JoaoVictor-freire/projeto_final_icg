@@ -3,6 +3,7 @@
 #include <glm/mat4x4.hpp>
 
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <string>
 
@@ -37,9 +38,40 @@ void updateCamera(Camera& camera, const Input& input, float deltaTime) {
     camera.moveOnGround(direction, speed * deltaTime);
 }
 
+// Opções da linha de comando, úteis para testar e para tirar fotos da cena:
+//   --scene <arquivo>                   usa outro arquivo de cena
+//   --camera <x> <y> <z> <yaw> <pitch>  posição e direção iniciais da câmera
+struct Options {
+    std::string sceneFile = projectPath(config::kSceneFile);
+    glm::vec3 cameraPosition = config::kCameraStart;
+    float cameraYaw = config::kCameraStartYaw;
+    float cameraPitch = 0.0f;
+};
+
+Options parseOptions(int argc, char** argv) {
+    Options options;
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        if (arg == "--scene" && i + 1 < argc) {
+            options.sceneFile = argv[++i];
+        } else if (arg == "--camera" && i + 5 < argc) {
+            options.cameraPosition = glm::vec3(std::strtof(argv[i + 1], nullptr),
+                                               std::strtof(argv[i + 2], nullptr),
+                                               std::strtof(argv[i + 3], nullptr));
+            options.cameraYaw = std::strtof(argv[i + 4], nullptr);
+            options.cameraPitch = std::strtof(argv[i + 5], nullptr);
+            i += 5;
+        } else {
+            std::fprintf(stderr, "Aviso: opção desconhecida ou incompleta: %s\n", arg.c_str());
+        }
+    }
+    return options;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    Options options = parseOptions(argc, argv);
     try {
         // A janela vem primeiro: ela cria o contexto OpenGL. Os objetos
         // abaixo usam o OpenGL e, por serem criados depois, são destruídos
@@ -64,11 +96,11 @@ int main() {
         }
 
         Scene scene;
-        scene.load(projectPath(config::kSceneFile));
+        scene.load(options.sceneFile);
 
         Skybox skybox(projectPath(config::kSkyTexture));
 
-        Camera camera(config::kCameraStart, config::kCameraStartYaw, 0.0f);
+        Camera camera(options.cameraPosition, options.cameraYaw, options.cameraPitch);
 
         // Loop principal: cada volta desenha um quadro.
         while (!window.shouldClose()) {
