@@ -37,6 +37,15 @@ constexpr float kStepOverHeight = 0.7f;      // objetos mais baixos que isso nã
 constexpr float kMinCollisionRadius = 0.25f;  // raio mínimo dos círculos (cercas são muito finas)
 constexpr float kCollisionStep = 0.1f;        // maior passo da câmera entre duas checagens
 
+// Interação com os animais
+constexpr float kInteractionDistance = 3.0f;  // distância máxima até o animal
+constexpr float kInteractionAngle = 30.0f;    // ângulo máximo entre a mira e o animal, em graus
+constexpr float kReactionDuration = 1.0f;     // duração da reação (pulos), em segundos
+constexpr float kReactionHops = 2.0f;         // quantos pulos cabem na reação
+constexpr float kJumpHeight = 0.4f;           // altura de cada pulo
+constexpr float kAnimalTurnSpeed = 360.0f;    // graus por segundo ao virar para a câmera
+constexpr const char* kSoundsDir = "assets/sounds";  // som de cada animal: <tipo>.wav
+
 // Terreno
 constexpr float kTerrainSize = 100.0f;      // lado do terreno quadrado, em unidades
 constexpr float kGroundTextureTile = 4.0f;  // a textura do chão se repete a cada 4 unidades

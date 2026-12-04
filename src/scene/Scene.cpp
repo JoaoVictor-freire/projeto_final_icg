@@ -7,6 +7,7 @@
 #include "Config.h"
 #include "core/Paths.h"
 #include "render/Model.h"
+#include "scene/Interaction.h"
 
 bool Scene::load(const std::string& path) {
     std::ifstream file(path);
@@ -17,7 +18,7 @@ bool Scene::load(const std::string& path) {
     }
 
     entities_.clear();
-    int animalCount = 0;
+    animals_.clear();
     int lineNumber = 0;
     std::string line;
     while (std::getline(file, line)) {
@@ -41,18 +42,42 @@ bool Scene::load(const std::string& path) {
             continue;
         }
 
-        // Por enquanto animais e objetos são desenhados do mesmo jeito; o
-        // comportamento dos animais entra nas etapas 7 e 8.
-        if (type != "objeto") {
-            animalCount++;
+        glm::vec3 position(x, y, z);
+        if (type == "objeto") {
+            entities_.push_back(
+                std::make_unique<Entity>(getModel(modelPath), position, rotationY, scale));
+        } else {
+            // Qualquer outro tipo é um animal; o tipo é o nome dele e também
+            // escolhe o som (assets/sounds/<tipo>.wav).
+            std::string soundPath = projectPath(std::string(config::kSoundsDir) + "/" + type + ".wav");
+            auto animal = std::make_unique<Animal>(type, soundPath, getModel(modelPath), position,
+                                                   rotationY, scale);
+            animals_.push_back(animal.get());
+            entities_.push_back(std::move(animal));
         }
-        entities_.push_back(
-            std::make_unique<Entity>(getModel(modelPath), glm::vec3(x, y, z), rotationY, scale));
     }
 
-    std::printf("Cena carregada: %s (%zu entidades, %d animais, %zu modelos diferentes)\n",
-                path.c_str(), entities_.size(), animalCount, models_.size());
+    std::printf("Cena carregada: %s (%zu entidades, %zu animais, %zu modelos diferentes)\n",
+                path.c_str(), entities_.size(), animals_.size(), models_.size());
     return true;
+}
+
+void Scene::update(float deltaTime) {
+    for (Animal* animal : animals_) {
+        animal->update(deltaTime);
+    }
+}
+
+Animal* Scene::findInteractionTarget(const glm::vec3& cameraPosition,
+                                     const glm::vec3& cameraFront) {
+    std::vector<glm::vec2> positions;
+    for (const Animal* animal : animals_) {
+        positions.push_back(glm::vec2(animal->position().x, animal->position().z));
+    }
+    int index = chooseInteractionTarget(positions, glm::vec2(cameraPosition.x, cameraPosition.z),
+                                        glm::vec2(cameraFront.x, cameraFront.z),
+                                        config::kInteractionDistance, config::kInteractionAngle);
+    return index >= 0 ? animals_[index] : nullptr;
 }
 
 void Scene::draw(const Shader& shader) const {

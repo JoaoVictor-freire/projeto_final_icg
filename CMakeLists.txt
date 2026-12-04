@@ -108,12 +108,31 @@ foreach(target assimp zlibstatic)
   endif()
 endforeach()
 
+# miniaudio 0.11.26: toca os sons dos animais. O miniaudio.c só liga a
+# implementação do miniaudio.h; ele vira uma biblioteca própria, sem avisos.
+# Como no GLM, SOURCE_SUBDIR evita rodar o CMakeLists do miniaudio.
+FetchContent_Declare(
+  miniaudio
+  URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.zip
+  URL_HASH SHA256=2c32ba8ffd31c1f1a3d0a7a8398dd6f44640848193e4b7a96a07b5c6ef1cf524
+  SOURCE_SUBDIR nao-executar-cmake
+)
+FetchContent_MakeAvailable(miniaudio)
+add_library(miniaudio STATIC ${miniaudio_SOURCE_DIR}/miniaudio.c)
+target_include_directories(miniaudio SYSTEM PUBLIC ${miniaudio_SOURCE_DIR})
+target_compile_options(miniaudio PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/w,-w>)
+# No Linux o miniaudio carrega o driver de áudio em tempo de execução.
+if(UNIX AND NOT APPLE)
+  target_link_libraries(miniaudio PUBLIC dl pthread m)
+endif()
+
 # ---------------------------------------------------------------------------
 # Programa
 # ---------------------------------------------------------------------------
 
 add_executable(fazenda
   src/main.cpp
+  src/audio/AudioSystem.cpp
   src/core/Window.cpp
   src/core/Input.cpp
   src/core/Time.cpp
@@ -122,13 +141,15 @@ add_executable(fazenda
   src/render/Mesh.cpp
   src/render/Model.cpp
   src/render/Skybox.cpp
+  src/scene/Animal.cpp
   src/scene/Camera.cpp
   src/scene/Collision.cpp
   src/scene/Entity.cpp
+  src/scene/Interaction.cpp
   src/scene/Scene.cpp
 )
 target_include_directories(fazenda PRIVATE src)
-target_link_libraries(fazenda PRIVATE glfw glad glm stb assimp)
+target_link_libraries(fazenda PRIVATE glfw glad glm stb assimp miniaudio)
 target_compile_definitions(fazenda PRIVATE
   # O GLFW não inclui os cabeçalhos OpenGL do sistema; quem fornece as funções é o GLAD.
   GLFW_INCLUDE_NONE
@@ -150,6 +171,7 @@ enable_testing()
 add_executable(fazenda_testes
   tests/testes.cpp
   src/scene/Collision.cpp
+  src/scene/Interaction.cpp
 )
 target_include_directories(fazenda_testes PRIVATE src)
 target_link_libraries(fazenda_testes PRIVATE glm)

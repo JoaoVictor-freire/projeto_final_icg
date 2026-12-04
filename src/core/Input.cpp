@@ -17,6 +17,13 @@ Input::Input(GLFWwindow* window) : window_(window) {
 void Input::update() {
     glfwPollEvents();
 
+    // Guarda o estado de todas as teclas: o do quadro anterior e o de agora.
+    // Comparando os dois dá para saber em que quadro uma tecla foi apertada.
+    previousKeysDown_ = keysDown_;
+    for (int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; key++) {
+        keysDown_[key] = glfwGetKey(window_, key) == GLFW_PRESS;
+    }
+
     double mouseX = 0.0;
     double mouseY = 0.0;
     glfwGetCursorPos(window_, &mouseX, &mouseY);
@@ -37,5 +44,9 @@ void Input::update() {
 }
 
 bool Input::isKeyDown(int key) const {
-    return glfwGetKey(window_, key) == GLFW_PRESS;
+    return keysDown_[key];
+}
+
+bool Input::wasKeyPressed(int key) const {
+    return keysDown_[key] && !previousKeysDown_[key];
 }

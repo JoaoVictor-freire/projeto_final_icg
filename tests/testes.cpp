@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "scene/Collision.h"
+#include "scene/Interaction.h"
 
 namespace {
 
@@ -92,6 +93,45 @@ void testTerrainLimits() {
     CHECK(near(inside.x, 10.0f) && near(inside.y, -5.0f));
 }
 
+void testInteractionTarget() {
+    // Câmera na origem olhando para -Z (como no começo do jogo).
+    glm::vec2 camera(0.0f, 0.0f);
+    glm::vec2 forward(0.0f, -1.0f);
+
+    // Dois animais à frente: escolhe o mais próximo.
+    std::vector<glm::vec2> ahead = {{0.0f, -2.5f}, {0.3f, -1.5f}};
+    CHECK(chooseInteractionTarget(ahead, camera, forward, 3.0f, 30.0f) == 1);
+
+    // Longe demais (4 > 3): nenhum.
+    std::vector<glm::vec2> far = {{0.0f, -4.0f}};
+    CHECK(chooseInteractionTarget(far, camera, forward, 3.0f, 30.0f) == -1);
+
+    // Perto, mas fora da mira: 45 graus para o lado (limite é 30).
+    std::vector<glm::vec2> side = {{1.5f, -1.5f}};
+    CHECK(chooseInteractionTarget(side, camera, forward, 3.0f, 30.0f) == -1);
+
+    // 25 graus para o lado ainda conta.
+    float angle = 25.0f * 3.14159265f / 180.0f;
+    std::vector<glm::vec2> almost = {{2.0f * std::sin(angle), -2.0f * std::cos(angle)}};
+    CHECK(chooseInteractionTarget(almost, camera, forward, 3.0f, 30.0f) == 0);
+
+    // Atrás da câmera: nenhum, mesmo bem perto.
+    std::vector<glm::vec2> behind = {{0.0f, 1.0f}};
+    CHECK(chooseInteractionTarget(behind, camera, forward, 3.0f, 30.0f) == -1);
+}
+
+void testTurning() {
+    // O modelo olha para +Z sem giro; para olhar para +X precisa de 90 graus.
+    CHECK(near(yawTowards(glm::vec2(0.0f), glm::vec2(0.0f, 5.0f)), 0.0f));
+    CHECK(near(yawTowards(glm::vec2(0.0f), glm::vec2(5.0f, 0.0f)), 90.0f));
+    CHECK(near(std::fabs(yawTowards(glm::vec2(0.0f), glm::vec2(0.0f, -5.0f))), 180.0f));
+
+    // Vira no máximo o passo pedido, pelo lado mais curto.
+    CHECK(near(turnTowards(0.0f, 90.0f, 10.0f), 10.0f));
+    CHECK(near(turnTowards(10.0f, 350.0f, 5.0f), 5.0f));   // de 10 para 350: gira para trás
+    CHECK(near(turnTowards(80.0f, 90.0f, 30.0f), 90.0f));  // perto: chega direto
+}
+
 }  // namespace
 
 int main() {
@@ -99,6 +139,8 @@ int main() {
     testFenceHasNoGaps();
     testWideBuilding();
     testTerrainLimits();
+    testInteractionTarget();
+    testTurning();
 
     if (failures > 0) {
         std::printf("%d verificações falharam.\n", failures);

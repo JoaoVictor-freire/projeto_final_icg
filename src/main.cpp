@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Config.h"
+#include "audio/AudioSystem.h"
 #include "core/Input.h"
 #include "core/Paths.h"
 #include "core/Time.h"
@@ -122,9 +123,16 @@ int main(int argc, char** argv) {
         Scene scene;
         scene.load(options.sceneFile);
 
+        // Carrega o som de cada animal uma vez, antes de começar.
+        AudioSystem audio;
+        for (const Animal* animal : scene.animals()) {
+            audio.load(animal->soundPath());
+        }
+
         Skybox skybox(projectPath(config::kSkyTexture));
 
         Camera camera(options.cameraPosition, options.cameraYaw, options.cameraPitch);
+        std::string title;  // título atual da janela, para só trocar quando mudar
 
         // Loop principal: cada volta desenha um quadro.
         while (!window.shouldClose()) {
@@ -137,9 +145,23 @@ int main(int argc, char** argv) {
             // 2. Atualizar com deltaTime
             time.update();
             updateCamera(camera, input, scene.collisionCircles(), time.deltaTime());
-            if (time.fpsUpdated()) {
-                window.setTitle(std::string(config::kWindowTitle) + " | " +
-                                std::to_string(time.fps()) + " FPS");
+            scene.update(time.deltaTime());
+
+            // Interação: E perto de um animal na mira faz ele reagir e tocar o som.
+            Animal* target = scene.findInteractionTarget(camera.position(), camera.front());
+            if (target && input.wasKeyPressed(GLFW_KEY_E) && target->interact(camera.position())) {
+                audio.play(target->soundPath());
+            }
+
+            // Título: FPS e, se der para interagir com um animal, o aviso.
+            std::string newTitle = std::string(config::kWindowTitle) + " | " +
+                                   std::to_string(time.fps()) + " FPS";
+            if (target && target->state() != AnimalState::Reacting) {
+                newTitle += " | E: interagir com " + target->name();
+            }
+            if (newTitle != title) {
+                title = newTitle;
+                window.setTitle(title);
             }
 
             // 3. Desenhar: cenário, animais e, por último, o céu

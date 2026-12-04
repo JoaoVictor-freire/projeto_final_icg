@@ -9,6 +9,7 @@
 | [GLM](https://github.com/g-truc/glm) | 1.0.1 | Vetores e matrizes | MIT (ou Happy Bunny) |
 | [stb_image](https://github.com/nothings/stb) | commit `6b5799b` | Leitura de imagens PNG, JPG e HDR | MIT ou domínio público |
 | [Assimp](https://github.com/assimp/assimp) | 6.0.6 | Leitura de modelos glTF/GLB, FBX e OBJ | BSD-3-Clause |
+| [miniaudio](https://github.com/mackron/miniaudio) | 0.11.26 | Áudio (sons dos animais) | Domínio público (Unlicense) ou MIT-0 |
 
 ## Assets
 
@@ -19,3 +20,4 @@
 | `assets/models/animals/` | [LowPoly Animated Farm Animal Pack](https://opengameart.org/content/lowpoly-animated-farm-animal-pack) (Cow, Horse, Llama, Pig, Sheep) | Quaternius | CC0 |
 | `assets/models/village/`, `assets/models/nature/Rock_*` | [LowPoly Medieval Village Pack](https://opengameart.org/content/lowpoly-medieval-village-pack) (versão de dezembro de 2020) | Quaternius | CC0 |
 | `assets/models/crops/`, `assets/models/nature/Apple_4`, `Orange_4`, `BushBerries_4` | [LowPoly Crops Pack](https://opengameart.org/content/lowpoly-crops-pack) (versão de janeiro de 2020) | Quaternius | CC0 |
+| `assets/sounds/vaca.wav`, `porco.wav`, `ovelha.wav` | [Farm animals](https://opengameart.org/content/farm-animals) (Mudchute_cow_1, Mudchute_pig_1 e Mudchute_sheep_1, gravados no Mudchute Park and Farm), convertidos de OGG para WAV | Secretlondon ([Wikimedia Commons](http://commons.wikimedia.org/wiki/User:Secretlondon)), publicado no OpenGameArt por qubodup | CC-BY-SA 3.0 (exige crédito; versões modificadas sob a mesma licença) |
