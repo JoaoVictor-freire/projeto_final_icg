@@ -1,0 +1,86 @@
+# Cena da fazenda: uma entidade por linha, no formato
+#
+#   tipo  modelo  x  y  z  rotY  escala
+#
+# tipo    "objeto" para o cenário, ou o nome do animal (vaca, porco, cavalo,
+#         galinha, pato). O nome do animal será usado na interação (etapa 7).
+# modelo  arquivo relativo à pasta assets/ (glb, fbx ou obj). Se o arquivo
+#         faltar, aparece um cubo magenta no lugar.
+# x y z   posição em unidades. O terreno vai de -50 a 50 em X e em Z, e y = 0
+#         é o chão. A câmera começa em (0, 1.7, 0) olhando para -Z.
+# rotY    giro em torno do eixo vertical, em graus (positivo = sentido
+#         anti-horário visto de cima).
+# escala  multiplica o tamanho do modelo (1 = tamanho do arquivo).
+#
+# Use ponto nos decimais (1.5, não 1,5). Tudo depois de # é comentário.
+# Basta salvar e abrir o programa de novo: não é preciso recompilar.
+
+# --- Construções ---------------------------------------------------------
+objeto   models/barn.glb       0    0  -30    0   1
+objeto   models/silo.glb      10    0  -30    0   1
+
+# --- Curral: cercas a cada 4 unidades (x de -28 a -8, z de -22 a -6) -----
+# fundo
+objeto   models/fence.glb    -26    0  -22    0   1
+objeto   models/fence.glb    -22    0  -22    0   1
+objeto   models/fence.glb    -18    0  -22    0   1
+objeto   models/fence.glb    -14    0  -22    0   1
+objeto   models/fence.glb    -10    0  -22    0   1
+# frente, com uma porteira aberta em x = -18
+objeto   models/fence.glb    -26    0   -6    0   1
+objeto   models/fence.glb    -22    0   -6    0   1
+objeto   models/fence.glb    -14    0   -6    0   1
+objeto   models/fence.glb    -10    0   -6    0   1
+# laterais (giradas 90 graus)
+objeto   models/fence.glb    -28    0  -20   90   1
+objeto   models/fence.glb    -28    0  -16   90   1
+objeto   models/fence.glb    -28    0  -12   90   1
+objeto   models/fence.glb    -28    0   -8   90   1
+objeto   models/fence.glb     -8    0  -20   90   1
+objeto   models/fence.glb     -8    0  -16   90   1
+objeto   models/fence.glb     -8    0  -12   90   1
+objeto   models/fence.glb     -8    0   -8   90   1
+
+# --- Animais no curral ---------------------------------------------------
+vaca     models/cow.glb      -22    0  -16   30   1
+vaca     models/cow.glb      -13    0  -11  200   1
+porco    models/pig.glb      -18    0  -18  -60   1
+porco    models/pig.glb      -24    0  -10  110   1
+cavalo   models/horse.glb    -12    0  -18  160   1
+
+# --- Aves soltas perto do celeiro ----------------------------------------
+galinha  models/chicken.glb    4    0  -22    0   1
+galinha  models/chicken.glb    6    0  -20  140   1
+galinha  models/chicken.glb    3    0  -19  250   1
+pato     models/duck.glb      -3    0  -20   80   1
+pato     models/duck.glb      -4    0  -22  300   1
+
+# --- Plantação (x de 13 a 22, z de -16 a -7) -----------------------------
+objeto   models/corn.glb      13    0  -16    0   1
+objeto   models/corn.glb      16    0  -16    0   1
+objeto   models/corn.glb      19    0  -16    0   1
+objeto   models/corn.glb      22    0  -16    0   1
+objeto   models/corn.glb      13    0  -13    0   1
+objeto   models/corn.glb      16    0  -13    0   1
+objeto   models/corn.glb      19    0  -13    0   1
+objeto   models/corn.glb      22    0  -13    0   1
+objeto   models/wheat.glb     13    0  -10    0   1
+objeto   models/wheat.glb     16    0  -10    0   1
+objeto   models/wheat.glb     19    0  -10    0   1
+objeto   models/wheat.glb     22    0  -10    0   1
+objeto   models/wheat.glb     13    0   -7    0   1
+objeto   models/wheat.glb     16    0   -7    0   1
+objeto   models/wheat.glb     19    0   -7    0   1
+objeto   models/wheat.glb     22    0   -7    0   1
+
+# --- Árvores e pedras ----------------------------------------------------
+objeto   models/tree.glb     -38    0  -38    0   1
+objeto   models/tree.glb     -42    0  -10   40   1
+objeto   models/tree.glb     -35    0   18   75   1
+objeto   models/tree.glb      30    0  -40   10   1
+objeto   models/tree.glb      40    0    0  130   1
+objeto   models/tree.glb      25    0   25  200   1
+objeto   models/tree.glb     -10    0   30  300   1
+objeto   models/rock.glb      18    0    8    0   1
+objeto   models/rock.glb     -20    0   12   60   1
+objeto   models/rock.glb       5    0   40  120   1

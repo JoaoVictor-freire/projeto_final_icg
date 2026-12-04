@@ -31,16 +31,6 @@ cmake --build build -j
 
 No Windows, o executável fica em `build\Debug\fazenda.exe`. Para uma versão otimizada, use `cmake --build build --config Release` e rode `build\Release\fazenda.exe`.
 
-### Testar um modelo
-
-Por enquanto (etapa 3) o programa mostra um único modelo 5 unidades à frente da câmera. Por padrão é `assets/models/cow.glb`, mas qualquer arquivo glTF/GLB, FBX ou OBJ pode ser passado na linha de comando:
-
-```sh
-./build/fazenda assets/models/Cow.fbx
-```
-
-O modelo é ajustado para ter 2 unidades na maior dimensão e fica apoiado no chão. O console mostra o tamanho original, útil para escolher a escala na etapa 4. Se o arquivo não abrir, aparece um cubo magenta no lugar.
-
 ## Controles
 
 | Tecla | Ação |
@@ -52,18 +42,42 @@ O modelo é ajustado para ter 2 unidades na maior dimensão e fica apoiado no ch
 
 O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS atual.
 
+## Editar a fazenda
+
+A fazenda é montada a partir de [assets/scene.txt](assets/scene.txt), um objeto por linha:
+
+```text
+# tipo   modelo             x    y    z    rotY  escala
+objeto   models/barn.glb    0    0  -30    0     1
+vaca     models/cow.glb   -22    0  -16   30     1
+```
+
+- `tipo`: `objeto` para o cenário, ou o nome do animal (`vaca`, `porco`, `cavalo`, `galinha`, `pato`).
+- `modelo`: arquivo dentro de `assets/`. Cada arquivo é carregado uma única vez, mesmo que apareça em várias linhas.
+- `x y z`: posição. O terreno vai de -50 a 50 em X e em Z; `y = 0` é o chão. A câmera começa em (0, 1,7, 0) olhando para -Z.
+- `rotY`: giro em graus em torno do eixo vertical. `escala`: multiplica o tamanho do modelo.
+
+Basta salvar o arquivo e abrir o programa de novo, sem recompilar. Linhas com erro são avisadas no console com o número da linha. Ao carregar cada modelo, o console mostra o tamanho dele no arquivo, o que ajuda a escolher a escala.
+
 ## Assets
 
-Os assets são baixados à mão e colocados na pasta indicada. Enquanto um arquivo faltar, o programa avisa no console e usa um substituto. Ao adicionar um asset, registre autor, link e licença em [CREDITS.md](CREDITS.md).
+Os assets são baixados à mão e colocados com os nomes abaixo. Enquanto um arquivo faltar, o programa avisa no console e usa um substituto. Ao adicionar um asset, registre autor, link e licença em [CREDITS.md](CREDITS.md).
 
 | Arquivo esperado | Onde baixar | Como preparar | Substituto |
 | --- | --- | --- | --- |
 | `assets/textures/ground.jpg` | [ambientCG Grass001](https://ambientcg.com/view?id=Grass001) (CC0), opção 1K-JPG | Extraia o `.zip` e renomeie o arquivo que termina em `_Color.jpg` | Xadrez verde |
-| `assets/models/cow.glb` | [Quaternius Animated Farm Animals](https://quaternius.itch.io/lowpoly-animated-animals) (CC0) | O pacote vem em FBX, OBJ e Blend. No Blender: abra o `.blend` (ou File > Import > FBX) e use File > Export > glTF 2.0, formato "glTF Binary (.glb)" | Cubo magenta |
+| `assets/textures/sky.hdr` | [Poly Haven Farm Field](https://polyhaven.com/a/farm_field) (CC0), HDRI 4K em `.hdr` (25 MB; o 2K tem 6,5 MB, mas fica mais borrado) | Renomeie para `sky.hdr` | Céu azul liso |
+| `assets/models/cow.glb`, `pig.glb`, `horse.glb` | [Quaternius Animated Farm Animals](https://quaternius.itch.io/lowpoly-animated-animals) (CC0) | Exporte para `.glb` (ver abaixo) | Cubo magenta |
+| `assets/models/chicken.glb`, `duck.glb` | [Vertexcat Farm Animals Set](https://vertexcat.itch.io/farm-animals-set) (CC0) | Exporte para `.glb`; os animais estão todos no mesmo `.blend` | Cubo magenta |
+| `assets/models/barn.glb`, `silo.glb`, `fence.glb` | [Quaternius Farm Buildings](https://quaternius.itch.io/lowpoly-farm-buildings) (CC0) | Escolha um celeiro, um silo e uma cerca; se o pacote não tiver cerca, use uma do Kenney Nature Kit | Cubo magenta |
+| `assets/models/corn.glb`, `wheat.glb` | [Quaternius Crops Pack](https://opengameart.org/content/lowpoly-crops-pack) (CC0) | Escolha milho e trigo | Cubo magenta |
+| `assets/models/tree.glb`, `rock.glb` | [Kenney Nature Kit](https://kenney.nl/assets/nature-kit) (CC0) | Escolha uma árvore e uma pedra | Cubo magenta |
 
-O FBX também pode ser usado direto, sem o Blender, mas o glTF é o formato preferido: é mais previsível na escala e nas animações.
+Para exportar no Blender: abra o `.blend` (ou use File > Import > FBX), selecione o modelo e use File > Export > glTF 2.0, com o formato "glTF Binary (.glb)" e, em Include, "Selected Objects". O FBX também pode ser usado direto no `scene.txt`, mas o glTF é mais previsível na escala.
 
-Os nomes e caminhos ficam em `src/Config.h`; para usar outro arquivo, mude a constante lá.
+Depois de colocar os arquivos, ajuste `escala` e `y` no `scene.txt` até os modelos ficarem do tamanho certo e apoiados no chão.
+
+Os caminhos da textura do chão, do céu e do `scene.txt` ficam em `src/Config.h`.
 
 ## Andamento
 
@@ -72,7 +86,7 @@ Os nomes e caminhos ficam em `src/Config.h`; para usar outro arquivo, mude a con
 | 1 | CMake, janela e loop | Feita |
 | 2 | Shaders, câmera e chão | Feita |
 | 3 | Carregamento com Assimp | Feita |
-| 4 | Cena por arquivo e skybox | |
+| 4 | Cena por arquivo e skybox | Feita |
 | 5 | Iluminação | |
 | 6 | Colisão e limites | |
 | 7 | Interação e áudio | |
@@ -86,8 +100,8 @@ Os nomes e caminhos ficam em `src/Config.h`; para usar outro arquivo, mude a con
 | `src/main.cpp` | Loop principal: entrada, atualização e desenho |
 | `src/Config.h` | Constantes ajustáveis (tamanho da janela, cores, velocidades, caminhos dos assets) |
 | `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS), `Paths` (caminhos dos arquivos do projeto) |
-| `src/render/` | `Shader` (compila os shaders), `Texture` (carrega imagens), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar) |
-| `src/scene/` | `Camera` (câmera em primeira pessoa) |
-| `shaders/` | `basic.vert` e `basic.frag`: posição na tela e cor com textura, cor do material e cor por vértice |
-| `assets/` | Modelos, texturas e sons baixados pela equipe |
+| `src/render/` | `Shader` (compila os shaders), `Texture` (carrega imagens), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar), `Skybox` (céu com foto 360°) |
+| `src/scene/` | `Camera` (câmera em primeira pessoa), `Entity` (modelo com posição, giro e escala), `Scene` (lê o `scene.txt`) |
+| `shaders/` | `basic` (cor com textura, cor do material e cor por vértice) e `skybox` (converte a direção do olhar em coordenadas da foto 360°) |
+| `assets/` | `scene.txt` e os modelos, texturas e sons baixados pela equipe |
 | `external/glad/` | Carregador das funções do OpenGL, gerado pelo glad |

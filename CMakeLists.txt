@@ -121,7 +121,10 @@ add_executable(fazenda
   src/render/Texture.cpp
   src/render/Mesh.cpp
   src/render/Model.cpp
+  src/render/Skybox.cpp
   src/scene/Camera.cpp
+  src/scene/Entity.cpp
+  src/scene/Scene.cpp
 )
 target_include_directories(fazenda PRIVATE src)
 target_link_libraries(fazenda PRIVATE glfw glad glm stb assimp)
