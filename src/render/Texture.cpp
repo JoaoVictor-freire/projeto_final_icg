@@ -1,0 +1,78 @@
+#include "render/Texture.h"
+
+#include <glad/gl.h>
+
+// Esta definição faz o stb_image incluir o código das funções aqui,
+// e não só as declarações. Deve aparecer em um único .cpp do projeto.
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+
+#include <vector>
+
+Texture::~Texture() {
+    if (id_ != 0) {
+        glDeleteTextures(1, &id_);
+    }
+}
+
+bool Texture::loadFromFile(const std::string& path) {
+    // No OpenGL a coordenada v = 0 fica embaixo da imagem, mas os arquivos
+    // começam pela linha de cima. Virar na leitura deixa a imagem em pé.
+    stbi_set_flip_vertically_on_load(true);
+
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    // Pede sempre 4 canais (RGBA): assim qualquer arquivo chega no mesmo formato.
+    unsigned char* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    if (!pixels) {
+        return false;
+    }
+
+    upload(width, height, pixels);
+    stbi_image_free(pixels);
+    return true;
+}
+
+void Texture::createCheckerboard(const glm::vec3& colorA, const glm::vec3& colorB) {
+    const int size = 64;        // imagem de 64 x 64 pixels
+    const int squareSize = 32;  // 2 x 2 quadrados por repetição
+
+    std::vector<unsigned char> pixels(size * size * 4);
+    for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+            bool useA = ((x / squareSize) + (y / squareSize)) % 2 == 0;
+            glm::vec3 color = useA ? colorA : colorB;
+
+            int i = (y * size + x) * 4;
+            pixels[i + 0] = static_cast<unsigned char>(color.r * 255.0f);
+            pixels[i + 1] = static_cast<unsigned char>(color.g * 255.0f);
+            pixels[i + 2] = static_cast<unsigned char>(color.b * 255.0f);
+            pixels[i + 3] = 255;
+        }
+    }
+    upload(size, size, pixels.data());
+}
+
+void Texture::bind(unsigned int unit) const {
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, id_);
+}
+
+void Texture::upload(int width, int height, const unsigned char* pixels) {
+    if (id_ == 0) {
+        glGenTextures(1, &id_);
+    }
+    glBindTexture(GL_TEXTURE_2D, id_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+    // Mipmaps: cópias menores da imagem, usadas para o que está longe.
+    // Sem elas o chão no horizonte fica cheio de "chuvisco".
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    // REPEAT: coordenadas maiores que 1 repetem a imagem.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+}

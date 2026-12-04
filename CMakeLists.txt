@@ -42,6 +42,32 @@ FetchContent_MakeAvailable(glfw)
 add_library(glad STATIC external/glad/src/gl.c)
 target_include_directories(glad PUBLIC external/glad/include)
 
+# GLM 1.0.1: vetores e matrizes. É só de cabeçalhos, então basta baixar e
+# apontar a pasta de includes. SOURCE_SUBDIR aponta para uma pasta que não
+# existe de propósito: assim o CMakeLists do GLM (que gera avisos nas
+# versões novas do CMake) não é executado.
+FetchContent_Declare(
+  glm
+  URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.zip
+  URL_HASH SHA256=09c5716296787e1f7fcb87b1cbdbf26814ec1288ed6259ccd30d5d9795809fa5
+  SOURCE_SUBDIR nao-executar-cmake
+)
+FetchContent_MakeAvailable(glm)
+add_library(glm INTERFACE)
+target_include_directories(glm SYSTEM INTERFACE ${glm_SOURCE_DIR})
+
+# stb_image: lê imagens PNG e JPG. O stb não tem versões numeradas, então
+# fixamos um commit do repositório.
+FetchContent_Declare(
+  stb
+  URL https://github.com/nothings/stb/archive/6b5799bae8a1fe3792691ef4b72ae26434c3e799.zip
+  URL_HASH SHA256=3079d2677d9c37beaffa6ca2f7e24bc105cec9e54e05c3252846e4185d8355a1
+)
+FetchContent_MakeAvailable(stb)
+add_library(stb INTERFACE)
+# SYSTEM: não mostra os avisos de compilação do código do stb.
+target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+
 # ---------------------------------------------------------------------------
 # Programa
 # ---------------------------------------------------------------------------
@@ -51,11 +77,19 @@ add_executable(fazenda
   src/core/Window.cpp
   src/core/Input.cpp
   src/core/Time.cpp
+  src/render/Shader.cpp
+  src/render/Texture.cpp
+  src/render/Mesh.cpp
+  src/scene/Camera.cpp
 )
 target_include_directories(fazenda PRIVATE src)
-target_link_libraries(fazenda PRIVATE glfw glad)
-# O GLFW não inclui os cabeçalhos OpenGL do sistema; quem fornece as funções é o GLAD.
-target_compile_definitions(fazenda PRIVATE GLFW_INCLUDE_NONE)
+target_link_libraries(fazenda PRIVATE glfw glad glm stb)
+target_compile_definitions(fazenda PRIVATE
+  # O GLFW não inclui os cabeçalhos OpenGL do sistema; quem fornece as funções é o GLAD.
+  GLFW_INCLUDE_NONE
+  # Pasta do projeto, para o programa achar shaders/ e assets/ de qualquer lugar.
+  FAZENDA_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
 
 if(MSVC)
   target_compile_options(fazenda PRIVATE /W4 /utf-8)

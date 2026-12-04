@@ -88,3 +88,14 @@ void Window::swapBuffers() {
 void Window::setTitle(const std::string& title) {
     glfwSetWindowTitle(window_, title.c_str());
 }
+
+float Window::aspectRatio() const {
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(window_, &width, &height);
+    // Com a janela minimizada a altura é 0; evita a divisão por zero.
+    if (height == 0) {
+        return 1.0f;
+    }
+    return static_cast<float>(width) / static_cast<float>(height);
+}

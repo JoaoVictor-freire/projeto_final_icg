@@ -1,0 +1,31 @@
+#pragma once
+
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
+
+#include <string>
+
+// Programa de shader: um vertex shader (posiciona os vértices na tela)
+// e um fragment shader (calcula a cor de cada pixel).
+class Shader {
+public:
+    // Lê, compila e liga os dois arquivos. Se houver erro, lança
+    // std::runtime_error com a mensagem do compilador de GLSL.
+    Shader(const std::string& vertexPath, const std::string& fragmentPath);
+    ~Shader();
+
+    Shader(const Shader&) = delete;
+    Shader& operator=(const Shader&) = delete;
+
+    // Ativa este programa para os próximos desenhos.
+    void use() const;
+
+    // Enviam valores para as variáveis "uniform" do shader ativo.
+    void setInt(const std::string& name, int value) const;
+    void setFloat(const std::string& name, float value) const;
+    void setVec3(const std::string& name, const glm::vec3& value) const;
+    void setMat4(const std::string& name, const glm::mat4& value) const;
+
+private:
+    unsigned int program_ = 0;
+};

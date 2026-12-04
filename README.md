@@ -35,16 +35,29 @@ No Windows, o executável fica em `build\Debug\fazenda.exe`. Para uma versão ot
 
 | Tecla | Ação |
 | --- | --- |
+| W A S D | Anda para frente, para a esquerda, para trás e para a direita |
+| Shift | Corre (dobra a velocidade) |
+| Mouse | Olha em volta |
 | Esc | Fecha o programa |
 
-O título da janela mostra o FPS atual.
+O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS atual.
+
+## Assets
+
+Os assets são baixados à mão e colocados na pasta indicada. Enquanto um arquivo faltar, o programa avisa no console e usa um substituto. Ao adicionar um asset, registre autor, link e licença em [CREDITS.md](CREDITS.md).
+
+| Arquivo esperado | Onde baixar | Como preparar | Substituto |
+| --- | --- | --- | --- |
+| `assets/textures/ground.jpg` | [ambientCG Grass001](https://ambientcg.com/view?id=Grass001) (CC0), opção 1K-JPG | Extraia o `.zip` e renomeie o arquivo que termina em `_Color.jpg` | Xadrez verde |
+
+Os nomes e caminhos ficam em `src/Config.h`; para usar outro arquivo, mude a constante lá.
 
 ## Andamento
 
 | Etapa | Entrega | Situação |
 | --- | --- | --- |
 | 1 | CMake, janela e loop | Feita |
-| 2 | Shaders, câmera e chão | |
+| 2 | Shaders, câmera e chão | Feita |
 | 3 | Carregamento com Assimp | |
 | 4 | Cena por arquivo e skybox | |
 | 5 | Iluminação | |
@@ -58,6 +71,10 @@ O título da janela mostra o FPS atual.
 | Pasta | Conteúdo |
 | --- | --- |
 | `src/main.cpp` | Loop principal: entrada, atualização e desenho |
-| `src/Config.h` | Constantes ajustáveis (tamanho da janela, cores, velocidades) |
-| `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS) |
+| `src/Config.h` | Constantes ajustáveis (tamanho da janela, cores, velocidades, caminhos dos assets) |
+| `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS), `Paths` (caminhos dos arquivos do projeto) |
+| `src/render/` | `Shader` (compila os shaders), `Texture` (carrega imagens), `Mesh` (triângulos na placa de vídeo) |
+| `src/scene/` | `Camera` (câmera em primeira pessoa) |
+| `shaders/` | `basic.vert` e `basic.frag`: posição na tela e cor com textura, cor do material e cor por vértice |
+| `assets/` | Modelos, texturas e sons baixados pela equipe |
 | `external/glad/` | Carregador das funções do OpenGL, gerado pelo glad |

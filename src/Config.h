@@ -1,7 +1,8 @@
 #pragma once
 
+#include <glm/vec3.hpp>
+
 // Constantes do projeto, reunidas aqui para ficarem fáceis de ajustar.
-// As próximas etapas acrescentam velocidade, altura da câmera, raios etc.
 namespace config {
 
 // Janela
@@ -10,10 +11,32 @@ constexpr int kWindowHeight = 720;
 constexpr const char* kWindowTitle = "Fazenda 3D";
 
 // Cor de fundo (azul-céu) em RGB, de 0 a 1
-constexpr float kSkyColor[3] = {0.53f, 0.81f, 0.92f};
+inline const glm::vec3 kSkyColor(0.53f, 0.81f, 0.92f);
 
 // Maior deltaTime aceito, em segundos. Evita saltos grandes quando o programa
 // trava por um instante (por exemplo, ao arrastar a janela).
 constexpr float kMaxDeltaTime = 0.1f;
+
+// Movimento
+constexpr float kMoveSpeed = 5.0f;      // unidades por segundo
+constexpr float kRunMultiplier = 2.0f;  // Shift multiplica a velocidade por este valor
+
+// Câmera
+constexpr float kEyeHeight = 1.7f;         // altura fixa dos olhos
+constexpr float kMouseSensitivity = 0.1f;  // graus girados por pixel de mouse
+constexpr float kMaxPitch = 89.0f;         // limite para olhar para cima e para baixo, em graus
+constexpr float kFieldOfView = 60.0f;      // abertura vertical da câmera, em graus
+constexpr float kNearPlane = 0.1f;         // nada mais perto que isso é desenhado
+constexpr float kFarPlane = 300.0f;        // nada mais longe que isso é desenhado
+inline const glm::vec3 kCameraStart(0.0f, kEyeHeight, 0.0f);
+constexpr float kCameraStartYaw = -90.0f;  // -90° = olhando para -Z
+
+// Terreno
+constexpr float kTerrainSize = 100.0f;      // lado do terreno quadrado, em unidades
+constexpr float kGroundTextureTile = 4.0f;  // a textura do chão se repete a cada 4 unidades
+constexpr const char* kGroundTexture = "assets/textures/ground.jpg";
+// Cores do xadrez desenhado quando a textura do chão não existe
+inline const glm::vec3 kGroundFallbackColorA(0.36f, 0.62f, 0.25f);
+inline const glm::vec3 kGroundFallbackColorB(0.30f, 0.53f, 0.21f);
 
 }  // namespace config
