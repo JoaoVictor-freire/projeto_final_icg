@@ -21,16 +21,17 @@ void Input::update() {
     double mouseY = 0.0;
     glfwGetCursorPos(window_, &mouseX, &mouseY);
 
-    // Na primeira leitura ainda não há posição anterior; sem isso a câmera
-    // daria um pulo no primeiro quadro.
-    if (firstMouseRead_) {
-        lastMouseX_ = mouseX;
-        lastMouseY_ = mouseY;
-        firstMouseRead_ = false;
+    // O mouse só gira a câmera quando a janela tem o foco desde o quadro
+    // anterior. No quadro em que o foco chega (inclusive o primeiro), o GLFW
+    // recentraliza o cursor; esse salto não pode virar giro da câmera.
+    bool hasFocus = glfwGetWindowAttrib(window_, GLFW_FOCUSED) == GLFW_TRUE;
+    if (hasFocus && hadFocus_) {
+        mouseDelta_ = glm::vec2(static_cast<float>(mouseX - lastMouseX_),
+                                static_cast<float>(mouseY - lastMouseY_));
+    } else {
+        mouseDelta_ = glm::vec2(0.0f);
     }
-
-    mouseDelta_ = glm::vec2(static_cast<float>(mouseX - lastMouseX_),
-                            static_cast<float>(mouseY - lastMouseY_));
+    hadFocus_ = hasFocus;
     lastMouseX_ = mouseX;
     lastMouseY_ = mouseY;
 }

@@ -27,6 +27,6 @@ private:
 
     double lastMouseX_ = 0.0;
     double lastMouseY_ = 0.0;
-    bool firstMouseRead_ = true;
+    bool hadFocus_ = false;  // se a janela tinha o foco no quadro anterior
     glm::vec2 mouseDelta_{0.0f};
 };
