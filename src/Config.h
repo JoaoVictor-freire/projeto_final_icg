@@ -39,4 +39,13 @@ constexpr const char* kGroundTexture = "assets/textures/ground.jpg";
 inline const glm::vec3 kGroundFallbackColorA(0.36f, 0.62f, 0.25f);
 inline const glm::vec3 kGroundFallbackColorB(0.30f, 0.53f, 0.21f);
 
+// Modelos
+inline const glm::vec3 kMissingModelColor(1.0f, 0.0f, 1.0f);  // magenta: cubo de modelo faltando
+
+// Etapa 3: modelo de teste mostrado na frente da câmera. Outro arquivo pode
+// ser passado na linha de comando: ./build/fazenda assets/models/Cow.fbx
+constexpr const char* kTestModel = "assets/models/cow.glb";
+inline const glm::vec3 kTestModelPosition(0.0f, 0.0f, -5.0f);
+constexpr float kTestModelSize = 2.0f;  // maior dimensão do modelo de teste, em unidades
+
 }  // namespace config

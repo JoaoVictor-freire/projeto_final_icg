@@ -21,6 +21,10 @@ include(FetchContent)
 # Dependências (versões fixas; o hash garante que todos baixam o mesmo arquivo)
 # ---------------------------------------------------------------------------
 
+# Todas as bibliotecas são estáticas: entram dentro do executável e não é
+# preciso copiar .dll/.so para rodar.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
 # GLFW 3.4: cria a janela e o contexto OpenGL, e lê teclado e mouse.
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -68,6 +72,42 @@ add_library(stb INTERFACE)
 # SYSTEM: não mostra os avisos de compilação do código do stb.
 target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
+# Assimp 6.0.6: lê modelos 3D. Só os importadores de glTF/GLB, FBX e OBJ são
+# compilados, o que reduz bastante o tempo de build. O primeiro download tem
+# cerca de 150 MB (o repositório traz muitos modelos de teste).
+set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_FBX_IMPORTER ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_OBJ_IMPORTER ON CACHE BOOL "" FORCE)
+set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
+set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_INJECT_DEBUG_POSTFIX OFF CACHE BOOL "" FORCE)
+set(ASSIMP_IGNORE_GIT_HASH ON CACHE BOOL "" FORCE)
+# zlib (compressão, usada pelo FBX): no Windows usa a cópia que vem com o
+# Assimp; no macOS e no Linux usa a do sistema, porque essa cópia não
+# compila com o SDK recente do macOS.
+if(WIN32)
+  set(ASSIMP_BUILD_ZLIB ON CACHE BOOL "" FORCE)
+else()
+  set(ASSIMP_BUILD_ZLIB OFF CACHE BOOL "" FORCE)
+endif()
+FetchContent_Declare(
+  assimp
+  URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.zip
+  URL_HASH SHA256=951667a2d0f2068456a34ef017645d82e0f3d0eabc36440384fbe3054f665407
+)
+FetchContent_MakeAvailable(assimp)
+# O código do Assimp gera milhares de avisos nos compiladores novos. Como não
+# são do nosso código, ficam desligados para não esconder os nossos.
+foreach(target assimp zlibstatic)
+  if(TARGET ${target})
+    target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>)
+  endif()
+endforeach()
+
 # ---------------------------------------------------------------------------
 # Programa
 # ---------------------------------------------------------------------------
@@ -80,10 +120,11 @@ add_executable(fazenda
   src/render/Shader.cpp
   src/render/Texture.cpp
   src/render/Mesh.cpp
+  src/render/Model.cpp
   src/scene/Camera.cpp
 )
 target_include_directories(fazenda PRIVATE src)
-target_link_libraries(fazenda PRIVATE glfw glad glm stb)
+target_link_libraries(fazenda PRIVATE glfw glad glm stb assimp)
 target_compile_definitions(fazenda PRIVATE
   # O GLFW não inclui os cabeçalhos OpenGL do sistema; quem fornece as funções é o GLAD.
   GLFW_INCLUDE_NONE

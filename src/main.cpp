@@ -1,7 +1,9 @@
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <string>
@@ -12,6 +14,7 @@
 #include "core/Time.h"
 #include "core/Window.h"
 #include "render/Mesh.h"
+#include "render/Model.h"
 #include "render/Shader.h"
 #include "render/Texture.h"
 #include "scene/Camera.h"
@@ -35,9 +38,30 @@ void updateCamera(Camera& camera, const Input& input, float deltaTime) {
     camera.moveOnGround(direction, speed * deltaTime);
 }
 
+// Matriz que coloca o modelo de teste na frente da câmera: apoiado no chão e
+// com a maior dimensão igual a kTestModelSize. Os arquivos vêm em escalas
+// muito diferentes (um FBX pode ser 100 vezes maior que um GLB), e o ajuste
+// garante que o modelo apareça. Na etapa 4 a escala virá do scene.txt.
+glm::mat4 testModelMatrix(const Model& model) {
+    glm::vec3 size = model.boundsMax() - model.boundsMin();
+    float largest = std::max({size.x, size.y, size.z});
+    float scale = largest > 0.0f ? config::kTestModelSize / largest : 1.0f;
+
+    // Centro da base do modelo: é esse ponto que fica sobre a posição escolhida.
+    glm::vec3 baseCenter((model.boundsMin().x + model.boundsMax().x) / 2.0f, model.boundsMin().y,
+                         (model.boundsMin().z + model.boundsMax().z) / 2.0f);
+
+    // As transformações valem da última para a primeira: leva o centro da base
+    // até a origem, aplica a escala e move para a posição final.
+    glm::mat4 matrix = glm::translate(glm::mat4(1.0f), config::kTestModelPosition);
+    matrix = glm::scale(matrix, glm::vec3(scale));
+    matrix = glm::translate(matrix, -baseCenter);
+    return matrix;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
         // A janela vem primeiro: ela cria o contexto OpenGL. Os objetos
         // abaixo usam o OpenGL e, por serem criados depois, são destruídos
@@ -60,6 +84,11 @@ int main() {
             groundTexture.createCheckerboard(config::kGroundFallbackColorA,
                                              config::kGroundFallbackColorB);
         }
+
+        // Etapa 3: um modelo de teste. O caminho pode vir da linha de comando.
+        std::string testModelPath = argc > 1 ? argv[1] : projectPath(config::kTestModel);
+        Model testModel(testModelPath);
+        glm::mat4 testModelTransform = testModelMatrix(testModel);
 
         Camera camera(config::kCameraStart, config::kCameraStartYaw, 0.0f);
 
@@ -94,6 +123,10 @@ int main() {
             basicShader.setInt("uTexture", 0);
             groundTexture.bind(0);
             ground.draw();
+
+            // Modelo de teste: a cor e a textura vêm do material de cada parte.
+            basicShader.setMat4("uModel", testModelTransform);
+            testModel.draw(basicShader);
 
             window.swapBuffers();
         }

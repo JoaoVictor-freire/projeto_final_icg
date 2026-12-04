@@ -21,14 +21,21 @@ public:
     Mesh(const std::vector<Vertex>& vertices, const std::vector<unsigned int>& indices);
     ~Mesh();
 
+    // A malha é dona dos buffers na placa de vídeo: não pode ser copiada,
+    // mas pode ser movida (necessário para guardá-la em um std::vector).
     Mesh(const Mesh&) = delete;
     Mesh& operator=(const Mesh&) = delete;
+    Mesh(Mesh&& other) noexcept;
 
     void draw() const;
 
     // Quadrado deitado no plano XZ, centrado na origem e virado para cima.
     // size: lado do quadrado. textureTile: a textura se repete a cada textureTile unidades.
     static Mesh createPlane(float size, float textureTile);
+
+    // Cubo de lado 1, centrado em X e Z, com a base em y = 0 (apoiado no chão).
+    // Usado no lugar de modelos que não foram encontrados.
+    static Mesh createCube();
 
 private:
     unsigned int vao_ = 0;  // guarda a configuração dos atributos

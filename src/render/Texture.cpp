@@ -15,20 +15,34 @@ Texture::~Texture() {
     }
 }
 
-bool Texture::loadFromFile(const std::string& path) {
-    // No OpenGL a coordenada v = 0 fica embaixo da imagem, mas os arquivos
-    // começam pela linha de cima. Virar na leitura deixa a imagem em pé.
-    stbi_set_flip_vertically_on_load(true);
+// Nas duas funções abaixo:
+// - No OpenGL a coordenada v = 0 fica embaixo da imagem, mas os arquivos
+//   começam pela linha de cima. Virar na leitura deixa a imagem em pé.
+// - O último argumento (4) pede sempre 4 canais (RGBA): assim qualquer
+//   arquivo chega no mesmo formato.
 
+bool Texture::loadFromFile(const std::string& path) {
+    stbi_set_flip_vertically_on_load(true);
     int width = 0;
     int height = 0;
     int channels = 0;
-    // Pede sempre 4 canais (RGBA): assim qualquer arquivo chega no mesmo formato.
     unsigned char* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    return uploadDecodedImage(pixels, width, height);
+}
+
+bool Texture::loadFromMemory(const unsigned char* data, int size) {
+    stbi_set_flip_vertically_on_load(true);
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    unsigned char* pixels = stbi_load_from_memory(data, size, &width, &height, &channels, 4);
+    return uploadDecodedImage(pixels, width, height);
+}
+
+bool Texture::uploadDecodedImage(unsigned char* pixels, int width, int height) {
     if (!pixels) {
         return false;
     }
-
     upload(width, height, pixels);
     stbi_image_free(pixels);
     return true;
