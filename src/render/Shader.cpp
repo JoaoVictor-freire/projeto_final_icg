@@ -97,3 +97,13 @@ void Shader::setMat4(const std::string& name, const glm::mat4& value) const {
     glUniformMatrix4fv(glGetUniformLocation(program_, name.c_str()), 1, GL_FALSE,
                        glm::value_ptr(value));
 }
+
+void Shader::setMat4Array(const std::string& name, const std::vector<glm::mat4>& matrices) const {
+    if (matrices.empty()) {
+        return;
+    }
+    // As matrizes do std::vector ficam lado a lado na memória, no mesmo
+    // formato que o OpenGL espera para um array de mat4.
+    glUniformMatrix4fv(glGetUniformLocation(program_, name.c_str()),
+                       static_cast<GLsizei>(matrices.size()), GL_FALSE, glm::value_ptr(matrices[0]));
+}

@@ -99,3 +99,7 @@ float Window::aspectRatio() const {
     }
     return static_cast<float>(width) / static_cast<float>(height);
 }
+
+void Window::framebufferSize(int& width, int& height) const {
+    glfwGetFramebufferSize(window_, &width, &height);
+}

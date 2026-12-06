@@ -1,12 +1,20 @@
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
+#include <glm/exponential.hpp>
+#include <glm/geometric.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/trigonometric.hpp>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -18,11 +26,14 @@
 #include "core/Window.h"
 #include "render/Mesh.h"
 #include "render/Shader.h"
+#include "render/ShadowMap.h"
 #include "render/Skybox.h"
 #include "render/Texture.h"
 #include "scene/Camera.h"
 #include "scene/Collision.h"
+#include "scene/DayCycle.h"
 #include "scene/Scene.h"
+#include "scene/Spline.h"
 
 namespace {
 
@@ -63,14 +74,92 @@ void updateCamera(Camera& camera, const Input& input, const std::vector<Circle>&
     }
 }
 
+// true se alguma tecla de andar (WASD) estiver pressionada.
+bool isMoveKeyDown(const Input& input) {
+    return input.isKeyDown(GLFW_KEY_W) || input.isKeyDown(GLFW_KEY_A) ||
+           input.isKeyDown(GLFW_KEY_S) || input.isKeyDown(GLFW_KEY_D);
+}
+
+// Trajeto do passeio de câmera (Aula 12): curva Catmull-Rom fechada que passa
+// por 8 pontos em volta da fazenda, a 6..14 unidades de altura. A curva passa
+// exatamente por cada ponto e tem tangente contínua, então o voo não dá trancos.
+CatmullRomSpline createTourPath() {
+    return CatmullRomSpline({
+        {-36.0f, 9.0f, -2.0f},    // sudoeste do curral
+        {-38.0f, 12.0f, -24.0f},  // noroeste do curral
+        {-16.0f, 14.0f, -40.0f},  // atrás da casa
+        {12.0f, 13.0f, -44.0f},   // atrás do celeiro
+        {42.0f, 11.0f, -24.0f},   // ao lado do moinho
+        {36.0f, 7.0f, 0.0f},      // sobre as plantações
+        {12.0f, 6.0f, 8.0f},      // de frente para a fazenda
+        {-14.0f, 8.0f, 8.0f},     // de frente para o curral
+    }, true);
+}
+
+// Envia para os shaders de iluminação tudo o que é igual para todos os objetos
+// no quadro: câmera, sol, sombra, lanterna e neblina.
+struct FrameLighting {
+    glm::mat4 view;
+    glm::mat4 projection;
+    glm::mat4 lightSpace;
+    glm::vec3 eyePosition;
+    glm::vec3 eyeFront;
+    SunLighting sun;
+    bool shadowsOn;
+    bool spotlightOn;
+};
+
+void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
+    shader.use();
+    shader.setMat4("uView", frame.view);
+    shader.setMat4("uProjection", frame.projection);
+    shader.setInt("uTexture", 0);     // cores na unidade 0
+    shader.setInt("uShadowMap", 1);   // mapa de sombras na unidade 1
+    shader.setVec3("uCameraPosition", frame.eyePosition);
+
+    // Sol e luz ambiente, calculados a partir da elevação do sol
+    shader.setVec3("uSunDirection", frame.sun.direction);
+    shader.setVec3("uSunColor", frame.sun.sunColor);
+    shader.setVec3("uSkyAmbient", frame.sun.skyAmbient);
+    shader.setVec3("uGroundAmbient", frame.sun.groundAmbient);
+    shader.setFloat("uShininess", config::kShininess);
+    shader.setFloat("uSpecularStrength", config::kSpecularStrength);
+
+    shader.setMat4("uLightSpaceMatrix", frame.lightSpace);
+    shader.setInt("uEnableShadows", frame.shadowsOn ? 1 : 0);
+    shader.setFloat("uShadowStrength", frame.sun.shadowStrength);
+
+    // Lanterna: sai do olho e aponta para onde a câmera olha. Os ângulos vão
+    // como cossenos para o shader comparar direto com um produto escalar.
+    shader.setInt("uSpotEnabled", frame.spotlightOn ? 1 : 0);
+    shader.setVec3("uSpotPosition", frame.eyePosition);
+    shader.setVec3("uSpotDirection", frame.eyeFront);
+    shader.setVec3("uSpotColor", config::kSpotColor);
+    shader.setFloat("uSpotCutOff", std::cos(glm::radians(config::kSpotInnerAngle)));
+    shader.setFloat("uSpotOuterCutOff", std::cos(glm::radians(config::kSpotOuterAngle)));
+
+    shader.setVec3("uFogColor", frame.sun.fogColor);
+    shader.setFloat("uFogStart", config::kFogStart);
+    shader.setFloat("uFogEnd", config::kFogEnd);
+}
+
 // Opções da linha de comando, úteis para testar e para tirar fotos da cena:
 //   --scene <arquivo>                   usa outro arquivo de cena
 //   --camera <x> <y> <z> <yaw> <pitch>  posição e direção iniciais da câmera
+//   --sun <graus>                       elevação inicial do sol em graus
+//   --spotlight                         inicia com a lanterna ligada
+//   --wireframe                         inicia em modo wireframe
+//   --screenshot <arquivo.png>          salva uma captura da cena e fecha
 struct Options {
     std::string sceneFile = projectPath(config::kSceneFile);
     glm::vec3 cameraPosition = config::kCameraStart;
     float cameraYaw = config::kCameraStartYaw;
     float cameraPitch = 0.0f;
+    bool hasSunDegrees = false;
+    float sunDegrees = 0.0f;
+    bool spotlight = false;
+    bool wireframe = false;
+    std::string screenshotPath;
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -86,11 +175,28 @@ Options parseOptions(int argc, char** argv) {
             options.cameraYaw = std::strtof(argv[i + 4], nullptr);
             options.cameraPitch = std::strtof(argv[i + 5], nullptr);
             i += 5;
+        } else if (arg == "--sun" && i + 1 < argc) {
+            options.hasSunDegrees = true;
+            options.sunDegrees = std::strtof(argv[++i], nullptr);
+        } else if (arg == "--spotlight") {
+            options.spotlight = true;
+        } else if (arg == "--wireframe") {
+            options.wireframe = true;
+        } else if (arg == "--screenshot" && i + 1 < argc) {
+            options.screenshotPath = argv[++i];
         } else {
             std::fprintf(stderr, "Aviso: opção desconhecida ou incompleta: %s\n", arg.c_str());
         }
     }
     return options;
+}
+
+bool saveFramebufferPng(const std::string& path, int width, int height) {
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * height * 4);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    stbi_flip_vertically_on_write(1);
+    return stbi_write_png(path.c_str(), width, height, 4, pixels.data(), width * 4) != 0;
 }
 
 }  // namespace
@@ -109,6 +215,13 @@ int main(int argc, char** argv) {
         glEnable(GL_DEPTH_TEST);
 
         Shader basicShader(projectPath("shaders/basic.vert"), projectPath("shaders/basic.frag"));
+        // Animais animados: mesmo fragment shader, vertex shader com ossos (etapa 9).
+        Shader skinnedShader(projectPath("shaders/skinned.vert"), projectPath("shaders/basic.frag"));
+        // Passo de sombra: só profundidade, com e sem ossos.
+        Shader shadowShader(projectPath("shaders/shadow.vert"), projectPath("shaders/shadow.frag"));
+        Shader skinnedShadowShader(projectPath("shaders/shadow_skinned.vert"),
+                                   projectPath("shaders/shadow.frag"));
+        ShadowMap shadowMap(config::kShadowMapSize);
 
         Mesh ground = Mesh::createPlane(config::kTerrainSize, config::kGroundTextureTile);
         Texture groundTexture;
@@ -125,7 +238,7 @@ int main(int argc, char** argv) {
 
         // Carrega o som de cada animal uma vez, antes de começar.
         AudioSystem audio;
-        for (const Animal* animal : scene.animals()) {
+        for (const auto& animal : scene.animals()) {
             audio.load(animal->soundPath());
         }
 
@@ -134,6 +247,18 @@ int main(int argc, char** argv) {
         Camera camera(options.cameraPosition, options.cameraYaw, options.cameraPitch);
         std::string title;  // título atual da janela, para só trocar quando mudar
 
+        // Modos ligados pelo teclado (ou pela linha de comando)
+        float sunElevation = options.hasSunDegrees
+                                 ? std::clamp(glm::radians(options.sunDegrees),
+                                              config::kSunMinElevation, config::kSunMaxElevation)
+                                 : initialSunElevation();  // J abaixa, K levanta
+        bool spotlightOn = options.spotlight;              // F: lanterna
+        bool wireframe = options.wireframe;                // V: só as arestas
+        bool tourActive = false;                           // C: passeio pela curva
+        float tourT = 0.0f;                                // posição na curva, de 0 a 1
+        const CatmullRomSpline tourPath = createTourPath();
+        int framesRendered = 0;
+
         // Loop principal: cada volta desenha um quadro.
         while (!window.shouldClose()) {
             // 1. Ler a entrada
@@ -141,21 +266,74 @@ int main(int argc, char** argv) {
             if (input.isKeyDown(GLFW_KEY_ESCAPE)) {
                 window.close();
             }
+            if (input.wasKeyPressed(GLFW_KEY_F)) {
+                spotlightOn = !spotlightOn;
+            }
+            if (input.wasKeyPressed(GLFW_KEY_V)) {
+                wireframe = !wireframe;
+            }
+            if (input.wasKeyPressed(GLFW_KEY_C)) {
+                tourActive = !tourActive;
+                tourT = 0.0f;
+            }
+            if (tourActive && isMoveKeyDown(input)) {
+                tourActive = false;  // andar devolve o controle à câmera em primeira pessoa
+            }
 
             // 2. Atualizar com deltaTime
             time.update();
-            updateCamera(camera, input, scene.collisionCircles(), time.deltaTime());
-            scene.update(time.deltaTime());
+            const float deltaTime = time.deltaTime();
+
+            // Ciclo do dia: J abaixa o sol (pôr do sol, noite), K levanta.
+            if (input.isKeyDown(GLFW_KEY_J)) {
+                sunElevation -= config::kSunAngleSpeed * deltaTime;
+            }
+            if (input.isKeyDown(GLFW_KEY_K)) {
+                sunElevation += config::kSunAngleSpeed * deltaTime;
+            }
+            sunElevation = std::clamp(sunElevation, config::kSunMinElevation, config::kSunMaxElevation);
+
+            FrameLighting frame;
+            frame.sun = computeSunLighting(sunElevation);
+            frame.spotlightOn = spotlightOn;
+            frame.projection = camera.projectionMatrix(window.aspectRatio());
+
+            if (tourActive) {
+                // Passeio: a câmera percorre a curva e olha sempre para o centro.
+                tourT = std::fmod(tourT + deltaTime / config::kTourLapSeconds, 1.0f);
+                frame.eyePosition = tourPath.evaluate(tourT);
+                frame.eyeFront = glm::normalize(config::kTourLookAt - frame.eyePosition);
+                frame.view = glm::lookAt(frame.eyePosition, config::kTourLookAt,
+                                         glm::vec3(0.0f, 1.0f, 0.0f));
+            } else {
+                updateCamera(camera, input, scene.collisionCircles(), deltaTime);
+                frame.eyePosition = camera.position();
+                frame.eyeFront = camera.front();
+                frame.view = camera.viewMatrix();
+            }
+            scene.update(deltaTime);
 
             // Interação: E perto de um animal na mira faz ele reagir e tocar o som.
-            Animal* target = scene.findInteractionTarget(camera.position(), camera.front());
+            Animal* target = nullptr;
+            if (!tourActive) {
+                target = scene.findInteractionTarget(camera.position(), camera.front());
+            }
             if (target && input.wasKeyPressed(GLFW_KEY_E) && target->interact(camera.position())) {
                 audio.play(target->soundPath());
             }
 
-            // Título: FPS e, se der para interagir com um animal, o aviso.
+            // Título: FPS, modos ligados e, se der para interagir com um animal, o aviso.
             std::string newTitle = std::string(config::kWindowTitle) + " | " +
                                    std::to_string(time.fps()) + " FPS";
+            if (tourActive) {
+                newTitle += " [Tour]";
+            }
+            if (spotlightOn) {
+                newTitle += " [Lanterna]";
+            }
+            if (wireframe) {
+                newTitle += " [Wireframe]";
+            }
             if (target && target->state() != AnimalState::Reacting) {
                 newTitle += " | E: interagir com " + target->name();
             }
@@ -164,27 +342,43 @@ int main(int argc, char** argv) {
                 window.setTitle(title);
             }
 
-            // 3. Desenhar: cenário, animais e, por último, o céu
-            glClearColor(config::kSkyColor.r, config::kSkyColor.g, config::kSkyColor.b, 1.0f);
+            // 3. Desenhar
+            int fbWidth = 0;
+            int fbHeight = 0;
+            window.framebufferSize(fbWidth, fbHeight);
+
+            // 3a. Passo de sombra: profundidade vista do sol, num FBO próprio.
+            //     Com o sol abaixo do horizonte não há sombra, e o passo é pulado.
+            frame.lightSpace = ShadowMap::computeLightSpaceMatrix(frame.sun.direction);
+            frame.shadowsOn = frame.sun.shadowStrength > 0.0f;
+            if (frame.shadowsOn) {
+                shadowMap.beginPass();
+                for (const Shader* shader : {&shadowShader, &skinnedShadowShader}) {
+                    shader->use();
+                    shader->setMat4("uLightSpaceMatrix", frame.lightSpace);
+                }
+                // O chão não projeta sombra em nada (está embaixo de tudo).
+                scene.drawShadow(shadowShader, skinnedShadowShader);
+                shadowMap.endPass(fbWidth, fbHeight);
+            }
+
+            // 3b. Cena vista pela câmera: cenário, animais e, por último, o céu.
+            //     O fundo usa a cor da neblina (só aparece se o céu não carregar).
+            glm::vec3 clearColor = glm::pow(frame.sun.fogColor, glm::vec3(1.0f / 2.2f));
+            glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-            glm::mat4 view = camera.viewMatrix();
-            glm::mat4 projection = camera.projectionMatrix(window.aspectRatio());
+            setFrameUniforms(basicShader, frame);
+            setFrameUniforms(skinnedShader, frame);
+            shadowMap.bindDepthTexture(1);
 
-            basicShader.use();
-            basicShader.setMat4("uView", view);
-            basicShader.setMat4("uProjection", projection);
-            basicShader.setInt("uTexture", 0);
-
-            // Luz do sol e luz ambiente (iguais para todos os objetos)
-            basicShader.setVec3("uSunDirection", config::kSunDirection);
-            basicShader.setVec3("uSunColor", config::kSunColor);
-            basicShader.setVec3("uSkyAmbient", config::kSkyAmbient);
-            basicShader.setVec3("uGroundAmbient", config::kGroundAmbient);
-            basicShader.setFloat("uShininess", config::kShininess);
-            basicShader.setVec3("uCameraPosition", camera.position());
+            // Wireframe: rasteriza só as arestas dos triângulos.
+            if (wireframe) {
+                glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+            }
 
             // Chão: já está na posição certa, então a matriz do modelo é a identidade.
+            basicShader.use();
             basicShader.setMat4("uModel", glm::mat4(1.0f));
             basicShader.setMat3("uNormalMatrix", glm::mat3(1.0f));
             basicShader.setVec3("uMaterialColor", glm::vec3(1.0f));
@@ -195,10 +389,24 @@ int main(int argc, char** argv) {
 
             // Construções, cercas, plantas e animais do scene.txt
             basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
-            scene.draw(basicShader);
+            scene.draw(basicShader, skinnedShader);
 
-            // O céu vai por último: só aparece onde nada foi desenhado.
-            skybox.draw(view, projection);
+            // O céu volta a ser preenchido; ele vai por último e só aparece
+            // onde nada foi desenhado.
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+            skybox.draw(frame.view, frame.projection, frame.sun.skyTint);
+
+            framesRendered++;
+            if (!options.screenshotPath.empty() && framesRendered >= 3) {
+                if (saveFramebufferPng(options.screenshotPath, fbWidth, fbHeight)) {
+                    std::printf("Captura salva em: %s (%dx%d)\n", options.screenshotPath.c_str(),
+                                fbWidth, fbHeight);
+                } else {
+                    std::fprintf(stderr, "Erro: não foi possível salvar a captura em %s.\n",
+                                 options.screenshotPath.c_str());
+                }
+                window.close();
+            }
 
             window.swapBuffers();
         }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 
 #include <string>
 
@@ -16,7 +17,9 @@ public:
     explicit Skybox(const std::string& imagePath);
 
     // Desenha o céu. Deve ser chamado depois de todo o resto da cena.
-    void draw(const glm::mat4& view, const glm::mat4& projection) const;
+    // skyTint multiplica a cor da foto (escurece no pôr do sol e à noite).
+    void draw(const glm::mat4& view, const glm::mat4& projection,
+              const glm::vec3& skyTint = glm::vec3(1.0f)) const;
 
 private:
     Shader shader_;
