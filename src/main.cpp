@@ -6,6 +6,9 @@
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
 
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -143,11 +146,20 @@ void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
 // Opções da linha de comando, úteis para testar e para tirar fotos da cena:
 //   --scene <arquivo>                   usa outro arquivo de cena
 //   --camera <x> <y> <z> <yaw> <pitch>  posição e direção iniciais da câmera
+//   --sun <graus>                       elevação inicial do sol em graus
+//   --spotlight                         inicia com a lanterna ligada
+//   --wireframe                         inicia em modo wireframe
+//   --screenshot <arquivo.png>          salva uma captura da cena e fecha
 struct Options {
     std::string sceneFile = projectPath(config::kSceneFile);
     glm::vec3 cameraPosition = config::kCameraStart;
     float cameraYaw = config::kCameraStartYaw;
     float cameraPitch = 0.0f;
+    bool hasSunDegrees = false;
+    float sunDegrees = 0.0f;
+    bool spotlight = false;
+    bool wireframe = false;
+    std::string screenshotPath;
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -163,11 +175,28 @@ Options parseOptions(int argc, char** argv) {
             options.cameraYaw = std::strtof(argv[i + 4], nullptr);
             options.cameraPitch = std::strtof(argv[i + 5], nullptr);
             i += 5;
+        } else if (arg == "--sun" && i + 1 < argc) {
+            options.hasSunDegrees = true;
+            options.sunDegrees = std::strtof(argv[++i], nullptr);
+        } else if (arg == "--spotlight") {
+            options.spotlight = true;
+        } else if (arg == "--wireframe") {
+            options.wireframe = true;
+        } else if (arg == "--screenshot" && i + 1 < argc) {
+            options.screenshotPath = argv[++i];
         } else {
             std::fprintf(stderr, "Aviso: opção desconhecida ou incompleta: %s\n", arg.c_str());
         }
     }
     return options;
+}
+
+bool saveFramebufferPng(const std::string& path, int width, int height) {
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * height * 4);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    stbi_flip_vertically_on_write(1);
+    return stbi_write_png(path.c_str(), width, height, 4, pixels.data(), width * 4) != 0;
 }
 
 }  // namespace
@@ -218,13 +247,17 @@ int main(int argc, char** argv) {
         Camera camera(options.cameraPosition, options.cameraYaw, options.cameraPitch);
         std::string title;  // título atual da janela, para só trocar quando mudar
 
-        // Modos ligados pelo teclado
-        float sunElevation = initialSunElevation();  // J abaixa, K levanta
-        bool spotlightOn = false;                    // F: lanterna
-        bool wireframe = false;                      // V: só as arestas
-        bool tourActive = false;                     // C: passeio pela curva
-        float tourT = 0.0f;                          // posição na curva, de 0 a 1
+        // Modos ligados pelo teclado (ou pela linha de comando)
+        float sunElevation = options.hasSunDegrees
+                                 ? std::clamp(glm::radians(options.sunDegrees),
+                                              config::kSunMinElevation, config::kSunMaxElevation)
+                                 : initialSunElevation();  // J abaixa, K levanta
+        bool spotlightOn = options.spotlight;              // F: lanterna
+        bool wireframe = options.wireframe;                // V: só as arestas
+        bool tourActive = false;                           // C: passeio pela curva
+        float tourT = 0.0f;                                // posição na curva, de 0 a 1
         const CatmullRomSpline tourPath = createTourPath();
+        int framesRendered = 0;
 
         // Loop principal: cada volta desenha um quadro.
         while (!window.shouldClose()) {
@@ -362,6 +395,18 @@ int main(int argc, char** argv) {
             // onde nada foi desenhado.
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
             skybox.draw(frame.view, frame.projection, frame.sun.skyTint);
+
+            framesRendered++;
+            if (!options.screenshotPath.empty() && framesRendered >= 3) {
+                if (saveFramebufferPng(options.screenshotPath, fbWidth, fbHeight)) {
+                    std::printf("Captura salva em: %s (%dx%d)\n", options.screenshotPath.c_str(),
+                                fbWidth, fbHeight);
+                } else {
+                    std::fprintf(stderr, "Erro: não foi possível salvar a captura em %s.\n",
+                                 options.screenshotPath.c_str());
+                }
+                window.close();
+            }
 
             window.swapBuffers();
         }

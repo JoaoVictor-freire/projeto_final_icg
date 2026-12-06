@@ -2,6 +2,12 @@
 
 Fazenda 3D low poly em C++17 e OpenGL 3.3 Core, percorrida com WASD e mouse, onde o usuário interage com animais. Projeto final da disciplina de Introdução à Computação Gráfica.
 
+![Vista geral da fazenda de dia com sombras suaves e neblina](docs/fazenda-dia.jpg)
+
+| Curral com animais animados e sombras (PCF 3×3) | Noite com lanterna Spotlight (`J` + `F`) |
+| --- | --- |
+| ![Curral com animais animados](docs/fazenda-curral.jpg) | ![Cena noturna com lanterna Spotlight](docs/fazenda-noite-lanterna.jpg) |
+
 O plano original (requisitos, arquitetura e etapas) está em [IMPLEMENTACAO.md](IMPLEMENTACAO.md).
 
 **Situação em 6 de dezembro de 2026:** todas as 9 etapas do plano original estão prontas (incluindo a 9, opcional), mais recursos extras de Computação Gráfica (sombras com Shadow Mapping + PCF, ciclo solar, lanterna Spotlight, neblina linear, passeio de câmera por curva Catmull-Rom e modo wireframe).
@@ -99,8 +105,11 @@ ctest --test-dir build --output-on-failure
 Úteis para testar e para tirar fotos da cena para o relatório:
 
 ```sh
-./build/fazenda --camera 0 45 32 -90 -50    # câmera em x y z, yaw e pitch (graus): vista de cima
-./build/fazenda --scene outra_cena.txt       # usa outro arquivo de cena
+./build/fazenda --camera 0 45 32 -90 -50             # câmera em x y z, yaw e pitch (graus): vista de cima
+./build/fazenda --scene outra_cena.txt                # usa outro arquivo de cena
+./build/fazenda --sun -15 --spotlight                 # inicia à noite com a lanterna ligada
+./build/fazenda --wireframe                           # inicia em modo wireframe
+./build/fazenda --screenshot docs/captura.png         # salva o framebuffer em PNG e fecha
 ```
 
 ## Editar a fazenda
