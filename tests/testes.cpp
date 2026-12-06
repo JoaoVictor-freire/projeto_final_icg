@@ -5,9 +5,11 @@
 
 #include <cmath>
 #include <cstdio>
+#include <random>
 
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
+#include "scene/Wander.h"
 
 namespace {
 
@@ -132,6 +134,94 @@ void testTurning() {
     CHECK(near(turnTowards(80.0f, 90.0f, 30.0f), 90.0f));  // perto: chega direto
 }
 
+void testWanderPickInCircle() {
+    std::mt19937 rng(42u);
+    const glm::vec2 home(5.0f, -3.0f);
+    const float radius = 3.0f;
+
+    int innerCount = 0;
+    int outerCount = 0;
+    for (int i = 0; i < 1000; i++) {
+        glm::vec2 point = pickRandomPointInCircle(home, radius, rng);
+        float dist = glm::length(point - home);
+        CHECK(dist <= radius + 1e-4f);
+        if (dist < radius * 0.5f) {
+            innerCount++;
+        } else {
+            outerCount++;
+        }
+    }
+    // Em um disco uniforme, 1/4 dos pontos cai no raio interno e 3/4 na coroa externa.
+    CHECK(innerCount > 150);
+    CHECK(outerCount > 600);
+}
+
+void testWanderIdleToWalkTransition() {
+    std::mt19937 rng(123u);
+    const WanderConfig config{3.0f, 1.0f, 360.0f, 2.0f, 5.0f, 0.15f};
+    AnimalState state = AnimalState::Idle;
+    glm::vec2 pos(1.0f, 2.0f);
+    float rotationY = 0.0f;
+    WanderState wander{pos, pos, 1.0f};
+
+    stepWander(state, pos, rotationY, wander, config, 0.5f, rng);
+    CHECK(state == AnimalState::Idle);
+    CHECK(near(pos.x, 1.0f) && near(pos.y, 2.0f));
+
+    stepWander(state, pos, rotationY, wander, config, 0.6f, rng);
+    CHECK(state == AnimalState::Walk);
+    CHECK(glm::length(wander.target - wander.home) <= config.radius + 1e-4f);
+}
+
+void testWanderArrivalAndStayInBounds() {
+    std::mt19937 rng(777u);
+    const WanderConfig config{3.0f, 1.0f, 360.0f, 2.0f, 5.0f, 0.15f};
+    const glm::vec2 home(-4.0f, 6.0f);
+    AnimalState state = AnimalState::Idle;
+    glm::vec2 pos = home;
+    float rotationY = 0.0f;
+    WanderState wander{home, home, 0.5f};
+
+    int idleToWalk = 0;
+    int walkToIdle = 0;
+    bool rotatedTowardTarget = false;
+
+    for (int i = 0; i < 5000; i++) {
+        AnimalState before = state;
+        float yawBefore = rotationY;
+        stepWander(state, pos, rotationY, wander, config, 0.05f, rng);
+
+        if (before == AnimalState::Idle && state == AnimalState::Walk) {
+            idleToWalk++;
+        }
+        if (before == AnimalState::Walk && state == AnimalState::Idle) {
+            walkToIdle++;
+        }
+        if (before == AnimalState::Walk && std::fabs(rotationY - yawBefore) > 1e-3f) {
+            rotatedTowardTarget = true;
+        }
+        CHECK(glm::length(pos - home) <= config.radius + 1e-3f);
+    }
+
+    CHECK(idleToWalk >= 10);
+    CHECK(walkToIdle >= 10);
+    CHECK(rotatedTowardTarget);
+}
+
+void testWanderReactionPriority() {
+    std::mt19937 rng(99u);
+    const WanderConfig config{3.0f, 1.0f, 360.0f, 2.0f, 5.0f, 0.15f};
+    AnimalState state = AnimalState::Reacting;
+    glm::vec2 pos(2.0f, -1.0f);
+    float rotationY = 45.0f;
+    WanderState wander{glm::vec2(0.0f), glm::vec2(3.0f, 0.0f), 0.0f};
+
+    stepWander(state, pos, rotationY, wander, config, 0.1f, rng);
+    CHECK(state == AnimalState::Reacting);
+    CHECK(near(pos.x, 2.0f) && near(pos.y, -1.0f));
+    CHECK(near(rotationY, 45.0f));
+}
+
 }  // namespace
 
 int main() {
@@ -141,6 +231,10 @@ int main() {
     testTerrainLimits();
     testInteractionTarget();
     testTurning();
+    testWanderPickInCircle();
+    testWanderIdleToWalkTransition();
+    testWanderArrivalAndStayInBounds();
+    testWanderReactionPriority();
 
     if (failures > 0) {
         std::printf("%d verificações falharam.\n", failures);

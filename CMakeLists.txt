@@ -147,6 +147,7 @@ add_executable(fazenda
   src/scene/Entity.cpp
   src/scene/Interaction.cpp
   src/scene/Scene.cpp
+  src/scene/Wander.cpp
 )
 target_include_directories(fazenda PRIVATE src)
 target_link_libraries(fazenda PRIVATE glfw glad glm stb assimp miniaudio)
@@ -172,6 +173,7 @@ add_executable(fazenda_testes
   tests/testes.cpp
   src/scene/Collision.cpp
   src/scene/Interaction.cpp
+  src/scene/Wander.cpp
 )
 target_include_directories(fazenda_testes PRIVATE src)
 target_link_libraries(fazenda_testes PRIVATE glm)

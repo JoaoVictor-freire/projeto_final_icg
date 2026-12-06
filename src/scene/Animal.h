@@ -1,14 +1,10 @@
 #pragma once
 
+#include <random>
 #include <string>
 
 #include "scene/Entity.h"
-
-enum class AnimalState {
-    Idle,      // parado
-    Walk,      // andando (passeio, etapa 8)
-    Reacting,  // reagindo à interação: vira para a câmera e pula
-};
+#include "scene/Wander.h"
 
 // Animal da fazenda: uma entidade com nome, som e estado.
 class Animal : public Entity {
@@ -20,7 +16,7 @@ public:
     // segundos. Durante a reação, novas chamadas são ignoradas (retorna false).
     bool interact(const glm::vec3& cameraPosition);
 
-    // Avança o estado do animal (giro e pulos da reação).
+    // Avança o estado do animal (reação ou passeio autônomo).
     void update(float deltaTime);
 
     const std::string& name() const { return name_; }
@@ -35,4 +31,7 @@ private:
     float groundY_;                 // altura de apoio (o y do scene.txt); o pulo parte dela
     float reactionTime_ = 0.0f;     // segundos desde o começo da reação
     float targetRotationY_ = 0.0f;  // giro que deixa o animal olhando para a câmera
+
+    WanderState wander_;
+    std::mt19937 rng_;
 };

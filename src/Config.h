@@ -46,6 +46,13 @@ constexpr float kJumpHeight = 0.4f;           // altura de cada pulo
 constexpr float kAnimalTurnSpeed = 360.0f;    // graus por segundo ao virar para a câmera
 constexpr const char* kSoundsDir = "assets/sounds";  // som de cada animal: <tipo>.wav
 
+// Passeio dos animais (etapa 8)
+constexpr float kAnimalWanderRadius = 3.0f;      // raio do círculo de passeio em torno da posição inicial
+constexpr float kAnimalWalkSpeed = 1.0f;         // unidades por segundo ao passear
+constexpr float kAnimalIdleMinSeconds = 2.0f;    // menor pausa parado antes de escolher novo destino
+constexpr float kAnimalIdleMaxSeconds = 5.0f;    // maior pausa parado
+constexpr float kAnimalArrivalDistance = 0.15f;  // distância para considerar que chegou ao destino
+
 // Terreno
 constexpr float kTerrainSize = 100.0f;      // lado do terreno quadrado, em unidades
 constexpr float kGroundTextureTile = 4.0f;  // a textura do chão se repete a cada 4 unidades
