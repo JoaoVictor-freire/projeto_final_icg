@@ -141,6 +141,7 @@ add_executable(fazenda
   src/core/Time.cpp
   src/render/AssimpMaterial.cpp
   src/render/Shader.cpp
+  src/render/ShadowMap.cpp
   src/render/Texture.cpp
   src/render/Mesh.cpp
   src/render/Model.cpp
@@ -150,6 +151,7 @@ add_executable(fazenda
   src/scene/Animal.cpp
   src/scene/Camera.cpp
   src/scene/Collision.cpp
+  src/scene/DayCycle.cpp
   src/scene/Entity.cpp
   src/scene/Interaction.cpp
   src/scene/Scene.cpp
@@ -182,6 +184,7 @@ add_executable(fazenda_testes
   src/anim/Animator.cpp
   src/anim/Bone.cpp
   src/scene/Collision.cpp
+  src/scene/DayCycle.cpp
   src/scene/Interaction.cpp
   src/scene/Spline.cpp
   src/scene/Wander.cpp

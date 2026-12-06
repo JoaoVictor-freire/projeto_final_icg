@@ -28,6 +28,9 @@ public:
     // Largura dividida pela altura da área de desenho, usada na projeção da câmera.
     float aspectRatio() const;
 
+    // Tamanho da área de desenho em pixels (maior que a janela em telas Retina).
+    void framebufferSize(int& width, int& height) const;
+
     // Ponteiro do GLFW, usado por Input para ler teclado e mouse.
     GLFWwindow* handle() const { return window_; }
 

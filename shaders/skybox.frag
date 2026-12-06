@@ -3,6 +3,8 @@
 in vec3 vDirection;
 
 uniform sampler2D uSky;  // foto panorâmica 360° (equirretangular)
+// Escurece/colore o céu no pôr do sol e à noite (1 = foto original).
+uniform vec3 uSkyTint = vec3(1.0);
 
 out vec4 FragColor;
 
@@ -16,7 +18,8 @@ void main() {
     float v = asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5;
     // textureLod com nível 0 (sem mipmap) evita uma linha visível no ponto
     // em que u passa de 1 para 0.
-    vec3 color = textureLod(uSky, vec2(u, v), 0.0).rgb;
+    // Tingir em valores lineares (antes da gama) mantém as cores coerentes com o basic.frag.
+    vec3 color = textureLod(uSky, vec2(u, v), 0.0).rgb * uSkyTint;
     // A textura é lida em valores lineares; volta para sRGB, como no basic.frag.
     FragColor = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
 }

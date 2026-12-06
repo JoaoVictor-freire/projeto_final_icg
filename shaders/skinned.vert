@@ -15,12 +15,14 @@ uniform mat4 uModel;
 uniform mat3 uNormalMatrix;
 uniform mat4 uView;
 uniform mat4 uProjection;
+uniform mat4 uLightSpaceMatrix;
 uniform mat4 uBoneMatrices[MAX_BONES];  // pose atual de cada osso (calculada pelo Animator)
 
 out vec3 vWorldPosition;
 out vec3 vNormal;
 out vec2 vTexCoord;
 out vec3 vColor;
+out vec4 vLightSpacePosition;
 
 void main() {
     // Skinning: o vértice segue a média ponderada das matrizes dos seus ossos.
@@ -44,5 +46,6 @@ void main() {
     vNormal = uNormalMatrix * (mat3(skin) * aNormal);
     vTexCoord = aTexCoord;
     vColor = aColor;
+    vLightSpacePosition = uLightSpaceMatrix * worldPosition;
     gl_Position = uProjection * uView * worldPosition;
 }

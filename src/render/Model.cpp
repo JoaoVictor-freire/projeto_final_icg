@@ -41,6 +41,12 @@ void Model::draw(const Shader& shader) const {
     }
 }
 
+void Model::drawGeometry() const {
+    for (const Part& part : parts_) {
+        part.mesh.draw();
+    }
+}
+
 bool Model::loadFromFile(const std::string& path) {
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(

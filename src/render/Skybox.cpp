@@ -45,7 +45,8 @@ Skybox::Skybox(const std::string& imagePath)
     }
 }
 
-void Skybox::draw(const glm::mat4& view, const glm::mat4& projection) const {
+void Skybox::draw(const glm::mat4& view, const glm::mat4& projection,
+                  const glm::vec3& skyTint) const {
     if (!loaded_) {
         return;
     }
@@ -55,6 +56,7 @@ void Skybox::draw(const glm::mat4& view, const glm::mat4& projection) const {
     shader_.setMat4("uView", glm::mat4(glm::mat3(view)));
     shader_.setMat4("uProjection", projection);
     shader_.setInt("uSky", 0);
+    shader_.setVec3("uSkyTint", skyTint);
     texture_.bind(0);
 
     // O shader põe o céu na profundidade máxima (1.0). LEQUAL deixa ele

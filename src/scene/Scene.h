@@ -22,12 +22,16 @@ public:
     // Retorna false se o arquivo não puder ser aberto.
     bool load(const std::string& path);
 
-    // Avança os animais (reação à interação e, na etapa 8, passeio).
+    // Avança os animais (reação e passeio) e afasta os que se sobrepõem.
     void update(float deltaTime);
 
     // Desenha o cenário com staticShader (basic.vert) e os animais animados
     // com skinnedShader (skinned.vert). Os dois já devem ter câmera e luz definidas.
     void draw(const Shader& staticShader, const Shader& skinnedShader) const;
+
+    // Passo de sombra: mesma divisão por shader, mas só a profundidade
+    // (shadow.vert e shadow_skinned.vert, com uLightSpaceMatrix já definida).
+    void drawShadow(const Shader& staticShadowShader, const Shader& skinnedShadowShader) const;
 
     // Todos os círculos de colisão da cena, nas posições atuais.
     std::vector<Circle> collisionCircles() const;

@@ -27,6 +27,9 @@ public:
     // um modelo animado quando ele existe.
     virtual void draw(const Shader& shader) const;
 
+    // Passo de sombra: só envia uModel e desenha a geometria (shadow.vert).
+    virtual void drawDepth(const Shader& shader) const;
+
     // Círculos de colisão no chão, já na posição e no giro atuais.
     // Fica vazio para objetos baixos, por cima dos quais dá para passar.
     std::vector<Circle> collisionCircles() const;

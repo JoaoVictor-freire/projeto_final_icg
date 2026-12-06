@@ -24,6 +24,10 @@ public:
     // uModel, uView e uProjection definidas.
     void draw(const Shader& shader) const;
 
+    // Só os triângulos, sem material nem textura: usado no passo de sombra,
+    // em que apenas a profundidade importa.
+    void drawGeometry() const;
+
     // false quando o arquivo não foi carregado e o modelo é o cubo substituto.
     bool isLoaded() const { return loaded_; }
 

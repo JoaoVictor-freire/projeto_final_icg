@@ -19,8 +19,10 @@
 #include "anim/Animation.h"
 #include "anim/Animator.h"
 #include "anim/Bone.h"
+#include "Config.h"
 #include "core/Paths.h"
 #include "scene/Collision.h"
+#include "scene/DayCycle.h"
 #include "scene/Interaction.h"
 #include "scene/Spline.h"
 #include "scene/Wander.h"
@@ -639,6 +641,52 @@ void testSeparatePositions() {
     CHECK(near(farPos[0].x, -2.0f) && near(farPos[1].x, 2.0f));
 }
 
+bool nearVec(const glm::vec3& a, const glm::vec3& b, float tolerance = 1e-3f) {
+    return near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance) && near(a.z, b.z, tolerance);
+}
+
+void testDayCycle() {
+    // A elevação inicial reproduz exatamente o sol da tarde de config::kSunDirection,
+    // e a iluminação dela é a mesma de antes do ciclo do dia.
+    float start = initialSunElevation();
+    SunLighting day = computeSunLighting(start);
+    CHECK(nearVec(day.direction, glm::normalize(config::kSunDirection)));
+    CHECK(nearVec(day.sunColor, config::kSunColor));
+    CHECK(nearVec(day.skyAmbient, config::kSkyAmbient));
+    CHECK(nearVec(day.groundAmbient, config::kGroundAmbient));
+    CHECK(nearVec(day.skyTint, glm::vec3(1.0f)));
+    CHECK(near(day.shadowStrength, 1.0f));
+
+    // A direção é sempre unitária e só a altura muda (mesmo azimute).
+    for (float e = config::kSunMinElevation; e <= config::kSunMaxElevation; e += 0.1f) {
+        glm::vec3 d = sunDirectionForElevation(e);
+        CHECK(near(glm::length(d), 1.0f));
+        CHECK(near(d.y, std::sin(e)));
+        CHECK(d.x * config::kSunDirection.x + d.z * config::kSunDirection.z > 0.0f);
+    }
+
+    // Pôr do sol: luz mais alaranjada (menos azul relativo) e céu mais escuro.
+    SunLighting sunset = computeSunLighting(0.12f);
+    CHECK(sunset.sunColor.b / sunset.sunColor.r < day.sunColor.b / day.sunColor.r);
+    CHECK(sunset.skyTint.b < 1.0f && sunset.shadowStrength > 0.0f);
+
+    // Noite: sem sol direto, sem sombra, céu azul-escuro.
+    SunLighting night = computeSunLighting(config::kSunMinElevation);
+    CHECK(nearVec(night.sunColor, glm::vec3(0.0f)));
+    CHECK(near(night.shadowStrength, 0.0f));
+    CHECK(nearVec(night.skyTint, config::kNightSkyTint));
+    CHECK(near(computeSunLighting(0.0f).shadowStrength, 0.0f));  // horizonte: sombra já sumiu
+
+    // Mudança suave: um passo pequeno de elevação nunca dá salto de cor.
+    for (float e = config::kSunMinElevation; e < config::kSunMaxElevation; e += 0.01f) {
+        SunLighting a = computeSunLighting(e);
+        SunLighting b = computeSunLighting(e + 0.01f);
+        CHECK(glm::length(a.sunColor - b.sunColor) < 0.1f);
+        CHECK(glm::length(a.skyTint - b.skyTint) < 0.1f);
+        CHECK(std::fabs(a.shadowStrength - b.shadowStrength) < 0.1f);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -659,6 +707,7 @@ int main() {
     testCatmullRomSpline();
     testAnimatorCrossfade();
     testSeparatePositions();
+    testDayCycle();
 
     if (failures > 0) {
         std::printf("%d verificações falharam.\n", failures);

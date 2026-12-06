@@ -10,6 +10,7 @@
 #include "render/Shader.h"
 #include "render/SkinnedModel.h"
 #include "scene/Interaction.h"
+#include "scene/Wander.h"
 
 bool Scene::load(const std::string& path) {
     std::ifstream file(path);
@@ -74,6 +75,25 @@ void Scene::update(float deltaTime) {
     for (const auto& animal : animals_) {
         animal->update(deltaTime);
     }
+
+    // Separação: dois animais não ocupam o mesmo lugar. Cada um é um círculo
+    // no chão; os sobrepostos são empurrados para lados opostos, sem sair do
+    // raio de passeio em volta da posição inicial (então não saem do curral).
+    std::vector<glm::vec2> positions;
+    std::vector<float> radii;
+    std::vector<glm::vec2> homes;
+    positions.reserve(animals_.size());
+    radii.reserve(animals_.size());
+    homes.reserve(animals_.size());
+    for (const auto& animal : animals_) {
+        positions.push_back(glm::vec2(animal->position().x, animal->position().z));
+        radii.push_back(config::kAnimalSeparationRadius);
+        homes.push_back(animal->home());
+    }
+    separatePositions(positions, radii, homes, config::kAnimalWanderRadius);
+    for (std::size_t i = 0; i < animals_.size(); i++) {
+        animals_[i]->setPositionXZ(positions[i]);
+    }
 }
 
 Animal* Scene::findInteractionTarget(const glm::vec3& cameraPosition,
@@ -104,6 +124,25 @@ void Scene::draw(const Shader& staticShader, const Shader& skinnedShader) const 
     for (const auto& animal : animals_) {
         if (animal->isAnimated()) {
             animal->draw(skinnedShader);
+        }
+    }
+}
+
+void Scene::drawShadow(const Shader& staticShadowShader, const Shader& skinnedShadowShader) const {
+    staticShadowShader.use();
+    for (const auto& object : objects_) {
+        object->drawDepth(staticShadowShader);
+    }
+    for (const auto& animal : animals_) {
+        if (!animal->isAnimated()) {
+            animal->drawDepth(staticShadowShader);
+        }
+    }
+
+    skinnedShadowShader.use();
+    for (const auto& animal : animals_) {
+        if (animal->isAnimated()) {
+            animal->drawDepth(skinnedShadowShader);
         }
     }
 }

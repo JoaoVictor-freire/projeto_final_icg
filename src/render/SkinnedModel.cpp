@@ -39,6 +39,12 @@ void SkinnedModel::draw(const Shader& shader) const {
     }
 }
 
+void SkinnedModel::drawGeometry() const {
+    for (const Part& part : parts_) {
+        part.mesh.draw();
+    }
+}
+
 bool SkinnedModel::loadFromFile(const std::string& path) {
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(

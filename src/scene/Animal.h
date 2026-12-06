@@ -33,11 +33,21 @@ public:
 
     // Animado: o shader deve ser o skinned.vert. Sem animação: basic.vert.
     void draw(const Shader& shader) const override;
+    // Sombra: animado usa shadow_skinned.vert (com os ossos); sem animação, shadow.vert.
+    void drawDepth(const Shader& shader) const override;
     bool isAnimated() const { return skinnedModel_ != nullptr; }
 
     const std::string& name() const { return name_; }
     const std::string& soundPath() const { return soundPath_; }
     AnimalState state() const { return state_; }
+
+    // Centro da área de passeio (posição inicial no chão).
+    const glm::vec2& home() const { return wander_.home; }
+    // Muda só a posição no chão (usado para separar animais sobrepostos).
+    void setPositionXZ(const glm::vec2& positionXZ) {
+        position_.x = positionXZ.x;
+        position_.z = positionXZ.y;
+    }
 
 private:
     void startWandering();

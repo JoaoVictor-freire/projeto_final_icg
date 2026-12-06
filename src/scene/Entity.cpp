@@ -44,6 +44,14 @@ void Entity::draw(const Shader& shader) const {
     model_->draw(shader);
 }
 
+void Entity::drawDepth(const Shader& shader) const {
+    if (!model_) {
+        return;
+    }
+    shader.setMat4("uModel", modelMatrix());
+    model_->drawGeometry();
+}
+
 void Entity::setTransformUniforms(const Shader& shader) const {
     glm::mat4 model = modelMatrix();
     shader.setMat4("uModel", model);

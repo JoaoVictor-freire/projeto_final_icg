@@ -25,6 +25,10 @@ public:
     // com uModel, uView, uProjection e uBoneMatrices definidas.
     void draw(const Shader& shader) const;
 
+    // Só os triângulos, sem material nem textura: usado no passo de sombra,
+    // em que apenas a profundidade importa.
+    void drawGeometry() const;
+
     bool isLoaded() const { return loaded_; }
 
     // Caixa do modelo na pose de repouso, igual à do Model com

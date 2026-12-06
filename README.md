@@ -59,9 +59,13 @@ No macOS, se a janela abrir atrás do terminal, clique nela para o jogo capturar
 | Shift | Corre (dobra a velocidade) |
 | Mouse | Olha em volta |
 | E | Interage com o animal na mira |
+| J / K (segurar) | Abaixa o sol (pôr do sol e noite) / levanta o sol (volta ao dia) |
+| F | Liga e desliga a lanterna presa à câmera |
+| C | Liga e desliga o passeio de câmera pela curva (WASD também sai) |
+| V | Liga e desliga o modo wireframe (só as arestas dos triângulos) |
 | Esc | Fecha o programa |
 
-O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS e, quando há um animal perto e na mira, o aviso "E: interagir com <animal>".
+O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS, os modos ligados (`[Tour]`, `[Lanterna]`, `[Wireframe]`) e, quando há um animal perto e na mira, o aviso "E: interagir com <animal>".
 
 ### Roteiro de teste
 
@@ -76,10 +80,14 @@ Ao abrir o programa, a câmera está no meio da fazenda olhando para a casa, o c
 7. **Interação:** chegue a até 3 unidades de um animal e mire nele. O título mostra "E: interagir com vaca" (ou porco, ovelha, cavalo, lhama). Aperte E: o animal vira para você, toca a animação de pulo (Jump) e faz o som. Durante a reação, novos E são ignorados. Cavalo e lhama reagem sem som (ver [Limitações](#limitações-conhecidas)).
 8. **Passeio:** os animais ficam parados alguns segundos, escolhem um ponto a até 3 unidades da posição inicial e andam até ele. Os do curral nunca saem dele.
 9. **Animação:** parados, os animais respiram e mexem a cabeça (Idle); andando, vaca e cavalo movem as pernas (Walk). Porco, ovelha e lhama não têm animação de andar no arquivo e passeiam com a Idle. Duas ovelhas lado a lado não se mexem em sincronia: cada animal tem o seu tempo de animação.
+10. **Sombras:** construções, cercas, árvores e animais projetam sombra no chão e uns nos outros. A borda da sombra é suave (PCF 3x3), e a sombra dos animais acompanha a animação.
+11. **Ciclo do dia:** segure J e o sol desce: a luz fica laranja, as sombras se alongam, a neblina e o céu ficam alaranjados; abaixo do horizonte as sombras somem e o céu fica azul-escuro. Segure K para voltar ao dia.
+12. **Lanterna e neblina:** à noite, aperte F: um cone de luz com borda suave sai da câmera e enfraquece com a distância. Olhando para a borda do terreno, os objetos distantes se misturam com a cor da neblina.
+13. **Curva e wireframe:** C faz a câmera voar sobre a fazenda por uma curva Catmull-Rom fechada (uma volta a cada 32 s); C de novo ou WASD volta ao controle normal. V mostra as arestas dos triângulos.
 
 ### Testes automáticos
 
-A lógica que não depende de janela (colisão, escolha do animal da interação, passeio e animação esquelética) tem testes. Os testes de animação abrem os 5 FBX de verdade e conferem que a pose de repouso calculada com os ossos tem o mesmo tamanho, a mesma orientação e o mesmo apoio no chão que o modelo estático:
+A lógica que não depende de janela (colisão, escolha do animal da interação, passeio, separação dos animais, curva Catmull-Rom, ciclo do dia e animação esquelética) tem testes. Os testes de animação abrem os 5 FBX de verdade e conferem que a pose de repouso calculada com os ossos tem o mesmo tamanho, a mesma orientação e o mesmo apoio no chão que o modelo estático:
 
 ```sh
 ctest --test-dir build --output-on-failure
@@ -126,6 +134,18 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 | 9 | Animação esquelética com skinning na GPU: ossos, pesos (até 4 por vértice) e clipes lidos do FBX sem `PreTransformVertices`; quadros-chave interpolados (linear e slerp); cada animal tem o seu `Animator`; Idle parado, Walk andando (Idle para quem não tem Walk) e Jump uma vez na reação | `src/anim/`, `src/render/SkinnedMesh`, `SkinnedModel`, `shaders/skinned.vert` |
 
 Além do plano, foram acrescentados: as opções `--scene` e `--camera`, os testes automáticos (`tests/`) e a correção de gama (sem ela, as cores dos modelos ficavam escuras demais).
+
+### Recursos extras de Computação Gráfica
+
+| Recurso (aula) | O que foi implementado | Onde |
+| --- | --- | --- |
+| Sombras (Aula 10) | Mapa de sombras direcional: a cena é desenhada do ponto de vista do sol (projeção ortográfica de 96 × 96 unidades) num FBO com textura de profundidade 2048 × 2048; no desenho normal, cada fragmento é comparado com essa profundidade. Bias que cresce com a inclinação da face (evita "acne") e PCF 3x3 (média de 9 comparações) para a borda suave. Fora do mapa a borda vale 1.0, então nunca há sombra falsa. O passo de sombra só desenha a geometria (sem materiais), com um vertex shader próprio para os animais animados | `src/render/ShadowMap`, `shaders/shadow*.{vert,frag}`, `shaders/basic.frag`, `Scene::drawShadow` |
+| Iluminação dinâmica (Aulas 09 e 11) | Ciclo do dia com J/K: o sol gira num plano vertical e a cor do sol, a luz ambiente, a neblina e o tom do céu saem de `sin(elevação)` com `smoothstep` (dia → pôr do sol → noite, sem saltos). A sombra some suavemente quando o sol chega ao horizonte | `src/scene/DayCycle`, `shaders/skybox.frag` (`uSkyTint`) |
+| Spotlight (Aula 09) | Lanterna na câmera (F): cone com ângulo interno de 14° e externo de 22° (transição suave entre os dois), atenuação `1 / (1 + 0,07 d + 0,017 d²)` e difusa + especular de Blinn-Phong. Não é bloqueada pela sombra do sol | `shaders/basic.frag`, `src/main.cpp` |
+| Neblina (Aula 11) | Neblina linear com `smoothstep` entre 42 e 115 unidades da câmera, misturada em valores lineares antes da correção de gama | `shaders/basic.frag` |
+| Curvas paramétricas (Aula 12) | Passeio de câmera (C) por uma spline Catmull-Rom fechada com 8 pontos de controle a 6..14 unidades de altura; a câmera olha para o centro da fazenda com `glm::lookAt` | `src/scene/Spline`, `src/main.cpp` |
+| Rasterização (Aulas 05 e 08) | Wireframe (V) com `glPolygonMode(GL_LINE)`; o céu volta para `GL_FILL` | `src/main.cpp` |
+| Animação | Troca de clipe com crossfade de 0,2 s e separação dos animais sobrepostos (cada um é um círculo de raio 0,85 que não sai da sua área de passeio) | `src/anim/Animator`, `src/scene/Wander`, `Scene::update` |
 
 ## Animação esquelética (etapa 9)
 
@@ -187,10 +207,10 @@ Os caminhos da textura do chão, do céu, dos sons e do `scene.txt` ficam em `sr
 | `src/anim/` | Animação esquelética, sem OpenGL (por isso testada): `Bone` (quadros-chave e interpolação), `Animation` (hierarquia `NodeData`, `AnimationClip`, leitura de ossos e pesos), `Animator` (tempo do clipe e matrizes finais dos ossos) |
 | `src/Config.h` | Constantes ajustáveis: janela, velocidades, câmera, luz, colisão, interação e caminhos dos assets |
 | `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS), `Paths` (caminhos dos arquivos do projeto) |
-| `src/render/` | `Shader`, `Texture` (imagens em sRGB), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar), `SkinnedMesh` e `SkinnedModel` (malhas com ossos e modelo animado), `AssimpMaterial` (cor e textura dos materiais), `Skybox` (céu com foto 360°) |
-| `src/scene/` | `Camera` (primeira pessoa), `Entity` (modelo com posição, giro, escala e círculos de colisão), `Animal` (nome, som, estado, reação e animação), `Scene` (lê o `scene.txt`), `Collision` (círculos e limites do terreno), `Interaction` (escolha do animal e giros), `Wander` (passeio autônomo) |
+| `src/render/` | `Shader`, `Texture` (imagens em sRGB), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar), `SkinnedMesh` e `SkinnedModel` (malhas com ossos e modelo animado), `AssimpMaterial` (cor e textura dos materiais), `Skybox` (céu com foto 360°), `ShadowMap` (FBO de profundidade e matriz do sol) |
+| `src/scene/` | `DayCycle` (cor e direção do sol a partir da elevação), `Spline` (curva Catmull-Rom), `Camera` (primeira pessoa), `Entity` (modelo com posição, giro, escala e círculos de colisão), `Animal` (nome, som, estado, reação e animação), `Scene` (lê o `scene.txt`), `Collision` (círculos e limites do terreno), `Interaction` (escolha do animal e giros), `Wander` (passeio autônomo) |
 | `src/audio/` | `AudioSystem` (toca os sons com o miniaudio) |
-| `shaders/` | `basic` (Blinn-Phong, textura, cor do material e por vértice, correção de gama), `skinned.vert` (mesmo papel do `basic.vert`, com skinning de até 4 ossos por vértice; usa o `basic.frag`) e `skybox` (converte a direção do olhar em coordenadas da foto 360°) |
+| `shaders/` | `basic` (Blinn-Phong, sombra com PCF, lanterna, neblina, textura, cor do material e por vértice, correção de gama), `shadow.vert`, `shadow_skinned.vert` e `shadow.frag` (passo de profundidade do mapa de sombras), `skinned.vert` (mesmo papel do `basic.vert`, com skinning de até 4 ossos por vértice; usa o `basic.frag`) e `skybox` (converte a direção do olhar em coordenadas da foto 360° e aplica o tom do céu) |
 | `assets/` | `scene.txt`, modelos, texturas e sons |
 | `tests/` | Testes automáticos (`ctest`) |
 | `external/glad/` | Carregador das funções do OpenGL, gerado pelo glad |

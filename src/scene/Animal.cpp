@@ -161,3 +161,13 @@ void Animal::draw(const Shader& shader) const {
     shader.setMat4Array("uBoneMatrices", animator_.finalBoneMatrices());
     skinnedModel_->draw(shader);
 }
+
+void Animal::drawDepth(const Shader& shader) const {
+    if (!isAnimated()) {
+        Entity::drawDepth(shader);
+        return;
+    }
+    shader.setMat4("uModel", modelMatrix());
+    shader.setMat4Array("uBoneMatrices", animator_.finalBoneMatrices());
+    skinnedModel_->drawGeometry();
+}
