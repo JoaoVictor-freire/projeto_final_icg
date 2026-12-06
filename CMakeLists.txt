@@ -132,14 +132,20 @@ endif()
 
 add_executable(fazenda
   src/main.cpp
+  src/anim/Animation.cpp
+  src/anim/Animator.cpp
+  src/anim/Bone.cpp
   src/audio/AudioSystem.cpp
   src/core/Window.cpp
   src/core/Input.cpp
   src/core/Time.cpp
+  src/render/AssimpMaterial.cpp
   src/render/Shader.cpp
   src/render/Texture.cpp
   src/render/Mesh.cpp
   src/render/Model.cpp
+  src/render/SkinnedMesh.cpp
+  src/render/SkinnedModel.cpp
   src/render/Skybox.cpp
   src/scene/Animal.cpp
   src/scene/Camera.cpp
@@ -171,10 +177,20 @@ endif()
 enable_testing()
 add_executable(fazenda_testes
   tests/testes.cpp
+  src/anim/Animation.cpp
+  src/anim/Animator.cpp
+  src/anim/Bone.cpp
   src/scene/Collision.cpp
   src/scene/Interaction.cpp
   src/scene/Wander.cpp
 )
 target_include_directories(fazenda_testes PRIVATE src)
-target_link_libraries(fazenda_testes PRIVATE glm)
+# src/anim não usa OpenGL: os testes leem os FBX de verdade com o Assimp.
+target_link_libraries(fazenda_testes PRIVATE glm assimp)
+target_compile_definitions(fazenda_testes PRIVATE FAZENDA_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+if(MSVC)
+  target_compile_options(fazenda_testes PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(fazenda_testes PRIVATE -Wall -Wextra)
+endif()
 add_test(NAME testes COMMAND fazenda_testes)

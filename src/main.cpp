@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -109,6 +110,8 @@ int main(int argc, char** argv) {
         glEnable(GL_DEPTH_TEST);
 
         Shader basicShader(projectPath("shaders/basic.vert"), projectPath("shaders/basic.frag"));
+        // Animais animados: mesmo fragment shader, vertex shader com ossos (etapa 9).
+        Shader skinnedShader(projectPath("shaders/skinned.vert"), projectPath("shaders/basic.frag"));
 
         Mesh ground = Mesh::createPlane(config::kTerrainSize, config::kGroundTextureTile);
         Texture groundTexture;
@@ -125,7 +128,7 @@ int main(int argc, char** argv) {
 
         // Carrega o som de cada animal uma vez, antes de começar.
         AudioSystem audio;
-        for (const Animal* animal : scene.animals()) {
+        for (const auto& animal : scene.animals()) {
             audio.load(animal->soundPath());
         }
 
@@ -171,20 +174,25 @@ int main(int argc, char** argv) {
             glm::mat4 view = camera.viewMatrix();
             glm::mat4 projection = camera.projectionMatrix(window.aspectRatio());
 
-            basicShader.use();
-            basicShader.setMat4("uView", view);
-            basicShader.setMat4("uProjection", projection);
-            basicShader.setInt("uTexture", 0);
+            // Câmera e luz são iguais para os dois shaders.
+            for (const Shader* shader : {&basicShader, &skinnedShader}) {
+                shader->use();
+                shader->setMat4("uView", view);
+                shader->setMat4("uProjection", projection);
+                shader->setInt("uTexture", 0);
 
-            // Luz do sol e luz ambiente (iguais para todos os objetos)
-            basicShader.setVec3("uSunDirection", config::kSunDirection);
-            basicShader.setVec3("uSunColor", config::kSunColor);
-            basicShader.setVec3("uSkyAmbient", config::kSkyAmbient);
-            basicShader.setVec3("uGroundAmbient", config::kGroundAmbient);
-            basicShader.setFloat("uShininess", config::kShininess);
-            basicShader.setVec3("uCameraPosition", camera.position());
+                // Luz do sol e luz ambiente (iguais para todos os objetos)
+                shader->setVec3("uSunDirection", config::kSunDirection);
+                shader->setVec3("uSunColor", config::kSunColor);
+                shader->setVec3("uSkyAmbient", config::kSkyAmbient);
+                shader->setVec3("uGroundAmbient", config::kGroundAmbient);
+                shader->setFloat("uShininess", config::kShininess);
+                shader->setFloat("uSpecularStrength", config::kSpecularStrength);
+                shader->setVec3("uCameraPosition", camera.position());
+            }
 
             // Chão: já está na posição certa, então a matriz do modelo é a identidade.
+            basicShader.use();
             basicShader.setMat4("uModel", glm::mat4(1.0f));
             basicShader.setMat3("uNormalMatrix", glm::mat3(1.0f));
             basicShader.setVec3("uMaterialColor", glm::vec3(1.0f));
@@ -195,7 +203,7 @@ int main(int argc, char** argv) {
 
             // Construções, cercas, plantas e animais do scene.txt
             basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
-            scene.draw(basicShader);
+            scene.draw(basicShader, skinnedShader);
 
             // O céu vai por último: só aparece onde nada foi desenhado.
             skybox.draw(view, projection);

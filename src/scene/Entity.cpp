@@ -11,10 +11,16 @@
 
 Entity::Entity(std::shared_ptr<const Model> model, const glm::vec3& position,
                float rotationYDegrees, float scale)
-    : model_(std::move(model)), position_(position), rotationY_(rotationYDegrees), scale_(scale) {
+    : Entity(model->boundsMin(), model->boundsMax(), position, rotationYDegrees, scale) {
+    model_ = std::move(model);
+}
+
+Entity::Entity(const glm::vec3& boundsMin, const glm::vec3& boundsMax, const glm::vec3& position,
+               float rotationYDegrees, float scale)
+    : position_(position), rotationY_(rotationYDegrees), scale_(scale) {
     // Pegada do objeto no chão: a caixa do modelo vista de cima, com a escala.
-    glm::vec3 min = model_->boundsMin() * scale_;
-    glm::vec3 max = model_->boundsMax() * scale_;
+    glm::vec3 min = boundsMin * scale_;
+    glm::vec3 max = boundsMax * scale_;
     if (max.y - min.y >= config::kStepOverHeight) {
         localCircles_ = circlesForRectangle(glm::vec2(min.x, min.z), glm::vec2(max.x, max.z),
                                             config::kMinCollisionRadius);
@@ -31,12 +37,19 @@ glm::mat4 Entity::modelMatrix() const {
 }
 
 void Entity::draw(const Shader& shader) const {
+    if (!model_) {
+        return;
+    }
+    setTransformUniforms(shader);
+    model_->draw(shader);
+}
+
+void Entity::setTransformUniforms(const Shader& shader) const {
     glm::mat4 model = modelMatrix();
     shader.setMat4("uModel", model);
     // Matriz normal: a inversa transposta da parte 3x3 da matriz do modelo.
     // Mantém as normais perpendiculares às faces mesmo com escala.
     shader.setMat3("uNormalMatrix", glm::transpose(glm::inverse(glm::mat3(model))));
-    model_->draw(shader);
 }
 
 std::vector<Circle> Entity::collisionCircles() const {

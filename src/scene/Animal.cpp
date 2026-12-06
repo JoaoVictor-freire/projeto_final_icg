@@ -4,9 +4,12 @@
 
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <utility>
 
 #include "Config.h"
+#include "render/Shader.h"
+#include "render/SkinnedModel.h"
 #include "scene/Interaction.h"
 
 namespace {
@@ -29,15 +32,41 @@ std::uint32_t seedForAnimal(const std::string& name, const glm::vec3& position) 
 
 }  // namespace
 
+Animal::Animal(std::string name, std::string soundPath, std::shared_ptr<const SkinnedModel> model,
+               const glm::vec3& position, float rotationYDegrees, float scale)
+    : Entity(model->boundsMin(), model->boundsMax(), position, rotationYDegrees, scale),
+      name_(std::move(name)),
+      soundPath_(std::move(soundPath)),
+      groundY_(position.y),
+      skinnedModel_(std::move(model)),
+      animator_(&skinnedModel_->animation()) {
+    idleClip_ = skinnedModel_->findClip("Idle");
+    walkClip_ = skinnedModel_->findClip("Walk");
+    if (!walkClip_) {
+        walkClip_ = idleClip_;  // porco, ovelha e lhama não têm animação de andar
+    }
+    jumpClip_ = skinnedModel_->findClip("Jump");
+    startWandering();
+
+    // Começa a Idle num instante sorteado, para animais da mesma espécie não
+    // se moverem em sincronia.
+    animator_.playClip(idleClip_);
+    animator_.update(std::uniform_real_distribution<float>(0.0f, 10.0f)(rng_));
+}
+
 Animal::Animal(std::string name, std::string soundPath, std::shared_ptr<const Model> model,
                const glm::vec3& position, float rotationYDegrees, float scale)
     : Entity(std::move(model), position, rotationYDegrees, scale),
       name_(std::move(name)),
       soundPath_(std::move(soundPath)),
       groundY_(position.y) {
-    wander_.home = glm::vec2(position.x, position.z);
+    startWandering();
+}
+
+void Animal::startWandering() {
+    wander_.home = glm::vec2(position_.x, position_.z);
     wander_.target = wander_.home;
-    rng_.seed(seedForAnimal(name_, position));
+    rng_.seed(seedForAnimal(name_, position_));
     // Primeira pausa mais curta para alguns animais já começarem a andar logo após abrir.
     wander_.idleTimer = pickIdleDuration(0.5f, config::kAnimalIdleMaxSeconds, rng_);
 }
@@ -55,36 +84,80 @@ bool Animal::interact(const glm::vec3& cameraPosition) {
 
 void Animal::update(float deltaTime) {
     if (state_ == AnimalState::Reacting) {
-        reactionTime_ += deltaTime;
+        updateReaction(deltaTime);
+    } else {
+        const WanderConfig wanderConfig{
+            config::kAnimalWanderRadius,
+            config::kAnimalWalkSpeed,
+            config::kAnimalTurnSpeed,
+            config::kAnimalIdleMinSeconds,
+            config::kAnimalIdleMaxSeconds,
+            config::kAnimalArrivalDistance,
+        };
+        glm::vec2 posXZ(position_.x, position_.z);
+        stepWander(state_, posXZ, rotationY_, wander_, wanderConfig, deltaTime, rng_);
+        position_.x = posXZ.x;
+        position_.z = posXZ.y;
+    }
+    updateAnimation(deltaTime);
+}
 
-        // Vira para a câmera aos poucos, no máximo kAnimalTurnSpeed graus por segundo.
-        rotationY_ = turnTowards(rotationY_, targetRotationY_, config::kAnimalTurnSpeed * deltaTime);
+void Animal::updateReaction(float deltaTime) {
+    reactionTime_ += deltaTime;
 
-        float progress = reactionTime_ / config::kReactionDuration;  // de 0 a 1
-        if (progress >= 1.0f) {
-            state_ = AnimalState::Idle;
-            position_.y = groundY_;
-            wander_.idleTimer =
-                pickIdleDuration(config::kAnimalIdleMinSeconds, config::kAnimalIdleMaxSeconds, rng_);
-            return;
+    // Vira para a câmera aos poucos, no máximo kAnimalTurnSpeed graus por segundo.
+    rotationY_ = turnTowards(rotationY_, targetRotationY_, config::kAnimalTurnSpeed * deltaTime);
+
+    if (jumpClip_) {
+        // O clipe Jump já tem o pulo (o corpo sobe e desce); mover o animal
+        // em Y também faria um pulo duplo. A reação dura uma volta do clipe.
+        if (animator_.currentClip() == jumpClip_ && animator_.finished()) {
+            finishReaction();
         }
-        // Pulos: |sen| desenha arcos que começam e terminam no chão; com
-        // kReactionHops arcos ao longo da reação.
-        float hop = std::fabs(std::sin(progress * config::kReactionHops * glm::pi<float>()));
-        position_.y = groundY_ + config::kJumpHeight * hop;
         return;
     }
 
-    const WanderConfig wanderConfig{
-        config::kAnimalWanderRadius,
-        config::kAnimalWalkSpeed,
-        config::kAnimalTurnSpeed,
-        config::kAnimalIdleMinSeconds,
-        config::kAnimalIdleMaxSeconds,
-        config::kAnimalArrivalDistance,
-    };
-    glm::vec2 posXZ(position_.x, position_.z);
-    stepWander(state_, posXZ, rotationY_, wander_, wanderConfig, deltaTime, rng_);
-    position_.x = posXZ.x;
-    position_.z = posXZ.y;
+    float progress = reactionTime_ / config::kReactionDuration;  // de 0 a 1
+    if (progress >= 1.0f) {
+        finishReaction();
+        return;
+    }
+    // Sem animação: pulos feitos movendo o animal. |sen| desenha arcos que
+    // começam e terminam no chão; com kReactionHops arcos ao longo da reação.
+    float hop = std::fabs(std::sin(progress * config::kReactionHops * glm::pi<float>()));
+    position_.y = groundY_ + config::kJumpHeight * hop;
+}
+
+void Animal::finishReaction() {
+    state_ = AnimalState::Idle;
+    position_.y = groundY_;
+    wander_.idleTimer =
+        pickIdleDuration(config::kAnimalIdleMinSeconds, config::kAnimalIdleMaxSeconds, rng_);
+}
+
+void Animal::updateAnimation(float deltaTime) {
+    if (!isAnimated()) {
+        return;
+    }
+    const AnimationClip* wanted = idleClip_;
+    if (state_ == AnimalState::Walk) {
+        wanted = walkClip_;
+    } else if (state_ == AnimalState::Reacting && jumpClip_) {
+        wanted = jumpClip_;
+    }
+    // Troca de clipe só quando o estado muda; o Jump toca uma vez, o resto repete.
+    if (wanted != animator_.currentClip()) {
+        animator_.playClip(wanted, wanted != jumpClip_);
+    }
+    animator_.update(deltaTime);
+}
+
+void Animal::draw(const Shader& shader) const {
+    if (!isAnimated()) {
+        Entity::draw(shader);
+        return;
+    }
+    setTransformUniforms(shader);
+    shader.setMat4Array("uBoneMatrices", animator_.finalBoneMatrices());
+    skinnedModel_->draw(shader);
 }

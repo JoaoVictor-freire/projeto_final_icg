@@ -1,29 +1,50 @@
 #pragma once
 
+#include <memory>
 #include <random>
 #include <string>
 
+#include "anim/Animator.h"
 #include "scene/Entity.h"
 #include "scene/Wander.h"
 
-// Animal da fazenda: uma entidade com nome, som e estado.
+class SkinnedModel;
+
+// Animal da fazenda: uma entidade com nome, som, estado e, quando o modelo
+// tem esqueleto, animação (Idle, Walk e Jump conforme o estado).
 class Animal : public Entity {
 public:
+    // Animal animado. Cada animal tem o seu Animator; o modelo e os clipes
+    // são compartilhados entre os animais da mesma espécie.
+    Animal(std::string name, std::string soundPath, std::shared_ptr<const SkinnedModel> model,
+           const glm::vec3& position, float rotationYDegrees, float scale);
+
+    // Animal sem animação (modelo estático ou cubo), usado quando o modelo
+    // animado não pôde ser carregado.
     Animal(std::string name, std::string soundPath, std::shared_ptr<const Model> model,
            const glm::vec3& position, float rotationYDegrees, float scale);
 
-    // Começa a reação: virar para a câmera e pular por kReactionDuration
-    // segundos. Durante a reação, novas chamadas são ignoradas (retorna false).
+    // Começa a reação: virar para a câmera e pular. Durante a reação, novas
+    // chamadas são ignoradas (retorna false).
     bool interact(const glm::vec3& cameraPosition);
 
-    // Avança o estado do animal (reação ou passeio autônomo).
+    // Avança o estado do animal (reação ou passeio autônomo) e a animação.
     void update(float deltaTime);
+
+    // Animado: o shader deve ser o skinned.vert. Sem animação: basic.vert.
+    void draw(const Shader& shader) const override;
+    bool isAnimated() const { return skinnedModel_ != nullptr; }
 
     const std::string& name() const { return name_; }
     const std::string& soundPath() const { return soundPath_; }
     AnimalState state() const { return state_; }
 
 private:
+    void startWandering();
+    void updateReaction(float deltaTime);
+    void finishReaction();
+    void updateAnimation(float deltaTime);
+
     std::string name_;
     std::string soundPath_;
     AnimalState state_ = AnimalState::Idle;
@@ -34,4 +55,11 @@ private:
 
     WanderState wander_;
     std::mt19937 rng_;
+
+    // Animação (só quando o modelo animado foi carregado).
+    std::shared_ptr<const SkinnedModel> skinnedModel_;
+    Animator animator_;
+    const AnimationClip* idleClip_ = nullptr;
+    const AnimationClip* walkClip_ = nullptr;  // Idle para quem não tem Walk
+    const AnimationClip* jumpClip_ = nullptr;  // nullptr: pulo feito movendo o animal em Y
 };

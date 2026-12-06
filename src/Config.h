@@ -40,6 +40,8 @@ constexpr float kCollisionStep = 0.1f;        // maior passo da câmera entre du
 // Interação com os animais
 constexpr float kInteractionDistance = 3.0f;  // distância máxima até o animal
 constexpr float kInteractionAngle = 30.0f;    // ângulo máximo entre a mira e o animal, em graus
+// Pulos feitos em código, só para animais sem o clipe Jump (modelo animado
+// que não carregou); com o clipe, a reação dura uma vez a animação.
 constexpr float kReactionDuration = 1.0f;     // duração da reação (pulos), em segundos
 constexpr float kReactionHops = 2.0f;         // quantos pulos cabem na reação
 constexpr float kJumpHeight = 0.4f;           // altura de cada pulo

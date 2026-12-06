@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 
 #include <string>
+#include <vector>
 
 // Programa de shader: um vertex shader (posiciona os vértices na tela)
 // e um fragment shader (calcula a cor de cada pixel).
@@ -27,6 +28,8 @@ public:
     void setVec3(const std::string& name, const glm::vec3& value) const;
     void setMat3(const std::string& name, const glm::mat3& value) const;
     void setMat4(const std::string& name, const glm::mat4& value) const;
+    // Envia um vetor de matrizes (ex.: uBoneMatrices) em uma única chamada.
+    void setMat4Array(const std::string& name, const std::vector<glm::mat4>& matrices) const;
 
 private:
     unsigned int program_ = 0;
