@@ -173,7 +173,6 @@ O clipe Jump já faz o corpo subir e descer. Por isso, nos animais animados, a r
 
 ## Limitações conhecidas
 
-- Cavalo e lhama não têm som: o pacote de sons usado só tem vaca, porco, ovelha, cordeiro e pato. Para dar som a eles, basta colocar `cavalo.wav` e `lhama.wav` em `assets/sounds/`.
 - Galinha e pato (pacote Vertexcat) não entraram porque o pacote não tem link direto de download (ver [Assets](#assets)).
 - A colisão por círculos é uma aproximação: nos cantos dos prédios e embaixo da copa das árvores, a câmera para um pouco antes ou um pouco depois da superfície real.
 - No macOS, o OpenGL é considerado obsoleto pela Apple, mas funciona (o sistema entrega OpenGL 4.1, que atende ao 3.3).
@@ -189,7 +188,7 @@ Todos os assets já estão no repositório, com autor e licença em [CREDITS.md]
 | `assets/models/crops/` | Milho, abóbora e alface | OBJ + MTL |
 | `assets/models/nature/` | Macieira, laranjeira, arbusto e pedras | OBJ + MTL |
 | `assets/textures/` | `ground.jpg` (grama) e `sky.hdr` (foto 360° do céu) | JPG e HDR |
-| `assets/sounds/` | `vaca.wav`, `porco.wav` e `ovelha.wav` | WAV (convertidos de OGG) |
+| `assets/sounds/` | `vaca.wav`, `porco.wav`, `ovelha.wav`, `cavalo.wav` e `lhama.wav` | WAV (PCM 16-bit mono 44,1 kHz) |
 
 Diferenças em relação à lista do [IMPLEMENTACAO.md](IMPLEMENTACAO.md):
 
