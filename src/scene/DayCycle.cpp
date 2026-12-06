@@ -14,6 +14,12 @@ glm::vec3 sunAzimuth() {
     return glm::normalize(glm::vec3(config::kSunDirection.x, 0.0f, config::kSunDirection.z));
 }
 
+// Mistura uma cor entre dia, pôr do sol e noite, sempre em valores lineares.
+glm::vec3 blendDayCycle(const glm::vec3& day, const glm::vec3& sunset, const glm::vec3& night,
+                        float sunsetWeight, float nightWeight) {
+    return glm::mix(glm::mix(day, sunset, sunsetWeight), night, nightWeight);
+}
+
 }  // namespace
 
 float initialSunElevation() {
@@ -41,16 +47,14 @@ SunLighting computeSunLighting(float elevation) {
     light.direction = sunDirectionForElevation(elevation);
     light.sunColor = glm::mix(config::kSunColor, config::kSunsetColor, sunset) * sunUp;
 
-    // Dia -> pôr do sol -> noite, sempre interpolando em valores lineares.
-    light.skyAmbient = glm::mix(glm::mix(config::kSkyAmbient, config::kSunsetSkyAmbient, sunset),
-                                config::kNightSkyAmbient, night);
-    light.groundAmbient =
-        glm::mix(glm::mix(config::kGroundAmbient, config::kSunsetGroundAmbient, sunset),
-                 config::kNightGroundAmbient, night);
-    light.fogColor = glm::mix(glm::mix(config::kDayFogColor, config::kSunsetFogColor, sunset),
-                              config::kNightFogColor, night);
-    light.skyTint = glm::mix(glm::mix(glm::vec3(1.0f), config::kSunsetSkyTint, sunset),
-                             config::kNightSkyTint, night);
+    light.skyAmbient = blendDayCycle(config::kSkyAmbient, config::kSunsetSkyAmbient,
+                                     config::kNightSkyAmbient, sunset, night);
+    light.groundAmbient = blendDayCycle(config::kGroundAmbient, config::kSunsetGroundAmbient,
+                                        config::kNightGroundAmbient, sunset, night);
+    light.fogColor = blendDayCycle(config::kDayFogColor, config::kSunsetFogColor,
+                                   config::kNightFogColor, sunset, night);
+    light.skyTint = blendDayCycle(glm::vec3(1.0f), config::kSunsetSkyTint, config::kNightSkyTint,
+                                  sunset, night);
 
     // A sombra some aos poucos enquanto o sol chega ao horizonte (s <= 0: nenhuma).
     light.shadowStrength = glm::smoothstep(0.0f, 0.15f, s);

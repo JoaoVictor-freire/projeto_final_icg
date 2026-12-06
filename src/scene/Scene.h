@@ -33,8 +33,8 @@ public:
     // (shadow.vert e shadow_skinned.vert, com uLightSpaceMatrix já definida).
     void drawShadow(const Shader& staticShadowShader, const Shader& skinnedShadowShader) const;
 
-    // Todos os círculos de colisão da cena, nas posições atuais.
-    std::vector<Circle> collisionCircles() const;
+    // Todos os círculos de colisão da cena (estáticos em cache + animais na posição atual).
+    const std::vector<Circle>& collisionCircles() const;
 
     // Animal com que a câmera pode interagir agora (o mais próximo, perto e
     // na direção da mira), ou nullptr se não houver nenhum.
@@ -53,4 +53,11 @@ private:
     // Modelos já carregados, pelo caminho escrito no scene.txt.
     std::map<std::string, std::shared_ptr<const Model>> models_;
     std::map<std::string, std::shared_ptr<const SkinnedModel>> skinnedModels_;
+
+    // Buffers reutilizados entre quadros para evitar alocações de heap no loop principal.
+    std::vector<Circle> staticCollisionCircles_;
+    mutable std::vector<Circle> collisionCirclesBuffer_;
+    std::vector<glm::vec2> animalPositionsBuffer_;
+    std::vector<float> animalRadiiBuffer_;
+    std::vector<glm::vec2> animalHomesBuffer_;
 };

@@ -76,26 +76,34 @@ void Shader::use() const {
 // glGetUniformLocation devolve -1 se o nome não existir no shader (ou se o
 // compilador removeu a variável por não ser usada); nesse caso o OpenGL
 // simplesmente ignora o valor enviado.
+int Shader::uniformLocation(const std::string& name) const {
+    auto found = uniformLocations_.find(name);
+    if (found != uniformLocations_.end()) {
+        return found->second;
+    }
+    int location = glGetUniformLocation(program_, name.c_str());
+    uniformLocations_.emplace(name, location);
+    return location;
+}
+
 void Shader::setInt(const std::string& name, int value) const {
-    glUniform1i(glGetUniformLocation(program_, name.c_str()), value);
+    glUniform1i(uniformLocation(name), value);
 }
 
 void Shader::setFloat(const std::string& name, float value) const {
-    glUniform1f(glGetUniformLocation(program_, name.c_str()), value);
+    glUniform1f(uniformLocation(name), value);
 }
 
 void Shader::setVec3(const std::string& name, const glm::vec3& value) const {
-    glUniform3fv(glGetUniformLocation(program_, name.c_str()), 1, glm::value_ptr(value));
+    glUniform3fv(uniformLocation(name), 1, glm::value_ptr(value));
 }
 
 void Shader::setMat3(const std::string& name, const glm::mat3& value) const {
-    glUniformMatrix3fv(glGetUniformLocation(program_, name.c_str()), 1, GL_FALSE,
-                       glm::value_ptr(value));
+    glUniformMatrix3fv(uniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
 }
 
 void Shader::setMat4(const std::string& name, const glm::mat4& value) const {
-    glUniformMatrix4fv(glGetUniformLocation(program_, name.c_str()), 1, GL_FALSE,
-                       glm::value_ptr(value));
+    glUniformMatrix4fv(uniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
 }
 
 void Shader::setMat4Array(const std::string& name, const std::vector<glm::mat4>& matrices) const {
@@ -104,6 +112,6 @@ void Shader::setMat4Array(const std::string& name, const std::vector<glm::mat4>&
     }
     // As matrizes do std::vector ficam lado a lado na memória, no mesmo
     // formato que o OpenGL espera para um array de mat4.
-    glUniformMatrix4fv(glGetUniformLocation(program_, name.c_str()),
-                       static_cast<GLsizei>(matrices.size()), GL_FALSE, glm::value_ptr(matrices[0]));
+    glUniformMatrix4fv(uniformLocation(name), static_cast<GLsizei>(matrices.size()), GL_FALSE,
+                       glm::value_ptr(matrices[0]));
 }

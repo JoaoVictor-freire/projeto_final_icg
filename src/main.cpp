@@ -199,6 +199,74 @@ bool saveFramebufferPng(const std::string& path, int width, int height) {
     return stbi_write_png(path.c_str(), width, height, 4, pixels.data(), width * 4) != 0;
 }
 
+std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wireframe,
+                             const Animal* target) {
+    std::string title = std::string(config::kWindowTitle) + " | " + std::to_string(fps) + " FPS";
+    if (tourActive) {
+        title += " [Tour]";
+    }
+    if (spotlightOn) {
+        title += " [Lanterna]";
+    }
+    if (wireframe) {
+        title += " [Wireframe]";
+    }
+    if (target && target->state() != AnimalState::Reacting) {
+        title += " | E: interagir com " + target->name();
+    }
+    return title;
+}
+
+void renderShadowPass(const ShadowMap& shadowMap, const Scene& scene, const Shader& shadowShader,
+                      const Shader& skinnedShadowShader, const glm::mat4& lightSpace, int fbWidth,
+                      int fbHeight) {
+    shadowMap.beginPass();
+    for (const Shader* shader : {&shadowShader, &skinnedShadowShader}) {
+        shader->use();
+        shader->setMat4("uLightSpaceMatrix", lightSpace);
+    }
+    // O chão não projeta sombra em nada (está embaixo de tudo).
+    scene.drawShadow(shadowShader, skinnedShadowShader);
+    shadowMap.endPass(fbWidth, fbHeight);
+}
+
+void renderScenePass(const FrameLighting& frame, const Shader& basicShader,
+                     const Shader& skinnedShader, const ShadowMap& shadowMap, const Mesh& ground,
+                     const Texture& groundTexture, const Scene& scene, const Skybox& skybox,
+                     bool wireframe) {
+    // O fundo usa a cor da neblina (só aparece se o céu não carregar).
+    glm::vec3 clearColor = glm::pow(frame.sun.fogColor, glm::vec3(1.0f / 2.2f));
+    glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    setFrameUniforms(basicShader, frame);
+    setFrameUniforms(skinnedShader, frame);
+    shadowMap.bindDepthTexture(1);
+
+    // Wireframe: rasteriza só as arestas dos triângulos.
+    if (wireframe) {
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    }
+
+    // Chão: já está na posição certa, então a matriz do modelo é a identidade.
+    basicShader.use();
+    basicShader.setMat4("uModel", glm::mat4(1.0f));
+    basicShader.setMat3("uNormalMatrix", glm::mat3(1.0f));
+    basicShader.setVec3("uMaterialColor", glm::vec3(1.0f));
+    basicShader.setInt("uUseTexture", 1);
+    basicShader.setFloat("uSpecularStrength", 0.0f);  // grama é fosca: sem brilho
+    groundTexture.bind(0);
+    ground.draw();
+
+    // Construções, cercas, plantas e animais do scene.txt
+    basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
+    scene.draw(basicShader, skinnedShader);
+
+    // O céu volta a ser preenchido; ele vai por último e só aparece onde nada foi desenhado.
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    skybox.draw(frame.view, frame.projection, frame.sun.skyTint);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -323,20 +391,8 @@ int main(int argc, char** argv) {
             }
 
             // Título: FPS, modos ligados e, se der para interagir com um animal, o aviso.
-            std::string newTitle = std::string(config::kWindowTitle) + " | " +
-                                   std::to_string(time.fps()) + " FPS";
-            if (tourActive) {
-                newTitle += " [Tour]";
-            }
-            if (spotlightOn) {
-                newTitle += " [Lanterna]";
-            }
-            if (wireframe) {
-                newTitle += " [Wireframe]";
-            }
-            if (target && target->state() != AnimalState::Reacting) {
-                newTitle += " | E: interagir com " + target->name();
-            }
+            std::string newTitle =
+                buildWindowTitle(time.fps(), tourActive, spotlightOn, wireframe, target);
             if (newTitle != title) {
                 title = newTitle;
                 window.setTitle(title);
@@ -352,49 +408,13 @@ int main(int argc, char** argv) {
             frame.lightSpace = ShadowMap::computeLightSpaceMatrix(frame.sun.direction);
             frame.shadowsOn = frame.sun.shadowStrength > 0.0f;
             if (frame.shadowsOn) {
-                shadowMap.beginPass();
-                for (const Shader* shader : {&shadowShader, &skinnedShadowShader}) {
-                    shader->use();
-                    shader->setMat4("uLightSpaceMatrix", frame.lightSpace);
-                }
-                // O chão não projeta sombra em nada (está embaixo de tudo).
-                scene.drawShadow(shadowShader, skinnedShadowShader);
-                shadowMap.endPass(fbWidth, fbHeight);
+                renderShadowPass(shadowMap, scene, shadowShader, skinnedShadowShader,
+                                 frame.lightSpace, fbWidth, fbHeight);
             }
 
             // 3b. Cena vista pela câmera: cenário, animais e, por último, o céu.
-            //     O fundo usa a cor da neblina (só aparece se o céu não carregar).
-            glm::vec3 clearColor = glm::pow(frame.sun.fogColor, glm::vec3(1.0f / 2.2f));
-            glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-            setFrameUniforms(basicShader, frame);
-            setFrameUniforms(skinnedShader, frame);
-            shadowMap.bindDepthTexture(1);
-
-            // Wireframe: rasteriza só as arestas dos triângulos.
-            if (wireframe) {
-                glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-            }
-
-            // Chão: já está na posição certa, então a matriz do modelo é a identidade.
-            basicShader.use();
-            basicShader.setMat4("uModel", glm::mat4(1.0f));
-            basicShader.setMat3("uNormalMatrix", glm::mat3(1.0f));
-            basicShader.setVec3("uMaterialColor", glm::vec3(1.0f));
-            basicShader.setInt("uUseTexture", 1);
-            basicShader.setFloat("uSpecularStrength", 0.0f);  // grama é fosca: sem brilho
-            groundTexture.bind(0);
-            ground.draw();
-
-            // Construções, cercas, plantas e animais do scene.txt
-            basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
-            scene.draw(basicShader, skinnedShader);
-
-            // O céu volta a ser preenchido; ele vai por último e só aparece
-            // onde nada foi desenhado.
-            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-            skybox.draw(frame.view, frame.projection, frame.sun.skyTint);
+            renderScenePass(frame, basicShader, skinnedShader, shadowMap, ground, groundTexture,
+                            scene, skybox, wireframe);
 
             framesRendered++;
             if (!options.screenshotPath.empty() && framesRendered >= 3) {
