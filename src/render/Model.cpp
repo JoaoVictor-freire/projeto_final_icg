@@ -41,9 +41,28 @@ void Model::draw(const Shader& shader) const {
     }
 }
 
+void Model::drawInstanced(const Shader& shader, unsigned int instanceVbo, int instanceCount) const {
+    for (const Part& part : parts_) {
+        shader.setVec3("uMaterialColor", part.color);
+        if (part.texture) {
+            part.texture->bind(0);
+            shader.setInt("uUseTexture", 1);
+        } else {
+            shader.setInt("uUseTexture", 0);
+        }
+        part.mesh.drawInstanced(instanceVbo, instanceCount);
+    }
+}
+
 void Model::drawGeometry() const {
     for (const Part& part : parts_) {
         part.mesh.draw();
+    }
+}
+
+void Model::drawGeometryInstanced(unsigned int instanceVbo, int instanceCount) const {
+    for (const Part& part : parts_) {
+        part.mesh.drawInstanced(instanceVbo, instanceCount);
     }
 }
 

@@ -1,8 +1,13 @@
 #include "scene/Scene.h"
 
+#include <glad/gl.h>
+#include <glm/mat4x4.hpp>
+
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
+#include <utility>
 
 #include "Config.h"
 #include "core/Paths.h"
@@ -11,6 +16,56 @@
 #include "render/SkinnedModel.h"
 #include "scene/Interaction.h"
 #include "scene/Wander.h"
+
+namespace {
+
+template <typename ModelType>
+std::shared_ptr<const ModelType> loadCachedModel(
+    std::map<std::string, std::shared_ptr<const ModelType>>& cache,
+    const std::string& relativePath) {
+    auto found = cache.find(relativePath);
+    if (found != cache.end()) {
+        return found->second;
+    }
+    auto model = std::make_shared<const ModelType>(
+        projectPath(std::string(config::kAssetsDir) + "/" + relativePath));
+    cache.emplace(relativePath, model);
+    return model;
+}
+
+}  // namespace
+
+Scene::InstancedBatch::InstancedBatch(std::shared_ptr<const Model> model,
+                                      unsigned int instanceVbo, int instanceCount)
+    : model(std::move(model)), instanceVbo(instanceVbo), instanceCount(instanceCount) {}
+
+Scene::InstancedBatch::~InstancedBatch() {
+    if (instanceVbo != 0) {
+        glDeleteBuffers(1, &instanceVbo);
+    }
+}
+
+Scene::InstancedBatch::InstancedBatch(InstancedBatch&& other) noexcept
+    : model(std::move(other.model)),
+      instanceVbo(other.instanceVbo),
+      instanceCount(other.instanceCount) {
+    other.instanceVbo = 0;
+    other.instanceCount = 0;
+}
+
+Scene::InstancedBatch& Scene::InstancedBatch::operator=(InstancedBatch&& other) noexcept {
+    if (this != &other) {
+        if (instanceVbo != 0) {
+            glDeleteBuffers(1, &instanceVbo);
+        }
+        model = std::move(other.model);
+        instanceVbo = other.instanceVbo;
+        instanceCount = other.instanceCount;
+        other.instanceVbo = 0;
+        other.instanceCount = 0;
+    }
+    return *this;
+}
 
 bool Scene::load(const std::string& path) {
     std::ifstream file(path);
@@ -21,7 +76,9 @@ bool Scene::load(const std::string& path) {
     }
 
     objects_.clear();
+    instancedBatches_.clear();
     animals_.clear();
+    staticCollisionCircles_.clear();
     int lineNumber = 0;
     std::string line;
     while (std::getline(file, line)) {
@@ -66,8 +123,59 @@ bool Scene::load(const std::string& path) {
         }
     }
 
-    std::printf("Cena carregada: %s (%zu objetos, %zu animais, %zu modelos diferentes)\n",
-                path.c_str(), objects_.size(), animals_.size(), models_.size() + skinnedModels_.size());
+    // Pré-calcula os círculos de colisão dos objetos estáticos uma única vez
+    // e reserva os buffers reutilizados a cada quadro.
+    for (const auto& object : objects_) {
+        std::vector<Circle> entityCircles = object->collisionCircles();
+        staticCollisionCircles_.insert(staticCollisionCircles_.end(), entityCircles.begin(),
+                                       entityCircles.end());
+    }
+    collisionCirclesBuffer_.reserve(staticCollisionCircles_.size() + animals_.size() * 2);
+    animalPositionsBuffer_.reserve(animals_.size());
+    animalRadiiBuffer_.assign(animals_.size(), config::kAnimalSeparationRadius);
+    animalHomesBuffer_.clear();
+    animalHomesBuffer_.reserve(animals_.size());
+    for (const auto& animal : animals_) {
+        animalHomesBuffer_.push_back(animal->home());
+    }
+
+    // Agrupa os objetos estáticos por modelo compartilhado e envia as matrizes
+    // de cada lote uma única vez para a GPU (GL_STATIC_DRAW).
+    struct BatchBuild {
+        std::shared_ptr<const Model> model;
+        std::vector<glm::mat4> matrices;
+    };
+    std::vector<BatchBuild> grouped;
+    std::unordered_map<const Model*, std::size_t> batchByModel;
+    for (const auto& object : objects_) {
+        const std::shared_ptr<const Model>& model = object->model();
+        if (!model) {
+            continue;
+        }
+        auto [it, inserted] = batchByModel.emplace(model.get(), grouped.size());
+        if (inserted) {
+            grouped.push_back({model, {}});
+        }
+        grouped[it->second].matrices.push_back(object->modelMatrix());
+    }
+    instancedBatches_.reserve(grouped.size());
+    for (auto& group : grouped) {
+        unsigned int vbo = 0;
+        glGenBuffers(1, &vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(group.matrices.size() * sizeof(glm::mat4)),
+                     group.matrices.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        instancedBatches_.emplace_back(std::move(group.model), vbo,
+                                       static_cast<int>(group.matrices.size()));
+    }
+
+    std::printf(
+        "Cena carregada: %s (%zu objetos em %zu lotes instanciados, %zu animais, %zu modelos "
+        "diferentes)\n",
+        path.c_str(), objects_.size(), instancedBatches_.size(), animals_.size(),
+        models_.size() + skinnedModels_.size());
     return true;
 }
 
@@ -79,43 +187,45 @@ void Scene::update(float deltaTime) {
     // Separação: dois animais não ocupam o mesmo lugar. Cada um é um círculo
     // no chão; os sobrepostos são empurrados para lados opostos, sem sair do
     // raio de passeio em volta da posição inicial (então não saem do curral).
-    std::vector<glm::vec2> positions;
-    std::vector<float> radii;
-    std::vector<glm::vec2> homes;
-    positions.reserve(animals_.size());
-    radii.reserve(animals_.size());
-    homes.reserve(animals_.size());
+    animalPositionsBuffer_.clear();
     for (const auto& animal : animals_) {
-        positions.push_back(glm::vec2(animal->position().x, animal->position().z));
-        radii.push_back(config::kAnimalSeparationRadius);
-        homes.push_back(animal->home());
+        animalPositionsBuffer_.push_back(glm::vec2(animal->position().x, animal->position().z));
     }
-    separatePositions(positions, radii, homes, config::kAnimalWanderRadius);
+    separatePositions(animalPositionsBuffer_, animalRadiiBuffer_, animalHomesBuffer_,
+                      config::kAnimalWanderRadius);
     for (std::size_t i = 0; i < animals_.size(); i++) {
-        animals_[i]->setPositionXZ(positions[i]);
+        animals_[i]->setPositionXZ(animalPositionsBuffer_[i]);
     }
 }
 
 Animal* Scene::findInteractionTarget(const glm::vec3& cameraPosition,
                                      const glm::vec3& cameraFront) {
-    std::vector<glm::vec2> positions;
+    animalPositionsBuffer_.clear();
     for (const auto& animal : animals_) {
-        positions.push_back(glm::vec2(animal->position().x, animal->position().z));
+        animalPositionsBuffer_.push_back(glm::vec2(animal->position().x, animal->position().z));
     }
-    int index = chooseInteractionTarget(positions, glm::vec2(cameraPosition.x, cameraPosition.z),
+    int index = chooseInteractionTarget(animalPositionsBuffer_,
+                                        glm::vec2(cameraPosition.x, cameraPosition.z),
                                         glm::vec2(cameraFront.x, cameraFront.z),
                                         config::kInteractionDistance, config::kInteractionAngle);
     return index >= 0 ? animals_[index].get() : nullptr;
 }
 
-void Scene::draw(const Shader& staticShader, const Shader& skinnedShader) const {
-    // Agrupa por shader para trocar de programa só duas vezes por quadro.
-    staticShader.use();
-    for (const auto& object : objects_) {
-        object->draw(staticShader);
+void Scene::draw(const Shader& staticShader, const Shader& instancedShader,
+                 const Shader& skinnedShader) const {
+    // Agrupa por shader para minimizar trocas de programa e chamadas de desenho.
+    instancedShader.use();
+    for (const InstancedBatch& batch : instancedBatches_) {
+        batch.model->drawInstanced(instancedShader, batch.instanceVbo, batch.instanceCount);
     }
+
+    bool staticShaderBound = false;
     for (const auto& animal : animals_) {
         if (!animal->isAnimated()) {
+            if (!staticShaderBound) {
+                staticShader.use();
+                staticShaderBound = true;
+            }
             animal->draw(staticShader);
         }
     }
@@ -128,13 +238,20 @@ void Scene::draw(const Shader& staticShader, const Shader& skinnedShader) const 
     }
 }
 
-void Scene::drawShadow(const Shader& staticShadowShader, const Shader& skinnedShadowShader) const {
-    staticShadowShader.use();
-    for (const auto& object : objects_) {
-        object->drawDepth(staticShadowShader);
+void Scene::drawShadow(const Shader& staticShadowShader, const Shader& instancedShadowShader,
+                       const Shader& skinnedShadowShader) const {
+    instancedShadowShader.use();
+    for (const InstancedBatch& batch : instancedBatches_) {
+        batch.model->drawGeometryInstanced(batch.instanceVbo, batch.instanceCount);
     }
+
+    bool staticShaderBound = false;
     for (const auto& animal : animals_) {
         if (!animal->isAnimated()) {
+            if (!staticShaderBound) {
+                staticShadowShader.use();
+                staticShaderBound = true;
+            }
             animal->drawDepth(staticShadowShader);
         }
     }
@@ -147,39 +264,20 @@ void Scene::drawShadow(const Shader& staticShadowShader, const Shader& skinnedSh
     }
 }
 
-std::vector<Circle> Scene::collisionCircles() const {
-    std::vector<Circle> circles;
-    auto addCircles = [&circles](const Entity& entity) {
-        std::vector<Circle> entityCircles = entity.collisionCircles();
-        circles.insert(circles.end(), entityCircles.begin(), entityCircles.end());
-    };
-    for (const auto& object : objects_) {
-        addCircles(*object);
-    }
+const std::vector<Circle>& Scene::collisionCircles() const {
+    collisionCirclesBuffer_ = staticCollisionCircles_;
     for (const auto& animal : animals_) {
-        addCircles(*animal);
+        std::vector<Circle> entityCircles = animal->collisionCircles();
+        collisionCirclesBuffer_.insert(collisionCirclesBuffer_.end(), entityCircles.begin(),
+                                       entityCircles.end());
     }
-    return circles;
+    return collisionCirclesBuffer_;
 }
 
 std::shared_ptr<const Model> Scene::getModel(const std::string& relativePath) {
-    auto found = models_.find(relativePath);
-    if (found != models_.end()) {
-        return found->second;
-    }
-    auto model = std::make_shared<const Model>(projectPath(std::string(config::kAssetsDir) + "/" +
-                                                           relativePath));
-    models_[relativePath] = model;
-    return model;
+    return loadCachedModel(models_, relativePath);
 }
 
 std::shared_ptr<const SkinnedModel> Scene::getSkinnedModel(const std::string& relativePath) {
-    auto found = skinnedModels_.find(relativePath);
-    if (found != skinnedModels_.end()) {
-        return found->second;
-    }
-    auto model = std::make_shared<const SkinnedModel>(
-        projectPath(std::string(config::kAssetsDir) + "/" + relativePath));
-    skinnedModels_[relativePath] = model;
-    return model;
+    return loadCachedModel(skinnedModels_, relativePath);
 }

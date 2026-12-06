@@ -29,9 +29,12 @@ Entity::Entity(const glm::vec3& boundsMin, const glm::vec3& boundsMax, const glm
 
 glm::mat4 Entity::modelMatrix() const {
     // As transformações valem da última para a primeira: primeiro a escala,
-    // depois o giro em torno do eixo Y e, por fim, a mudança de posição.
+    // depois o balanço em Z, o giro em torno do eixo Y e, por fim, a posição.
     glm::mat4 matrix = glm::translate(glm::mat4(1.0f), position_);
     matrix = glm::rotate(matrix, glm::radians(rotationY_), glm::vec3(0.0f, 1.0f, 0.0f));
+    if (rollZ_ != 0.0f) {
+        matrix = glm::rotate(matrix, glm::radians(rollZ_), glm::vec3(0.0f, 0.0f, 1.0f));
+    }
     matrix = glm::scale(matrix, glm::vec3(scale_));
     return matrix;
 }

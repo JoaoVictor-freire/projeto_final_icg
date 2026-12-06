@@ -28,6 +28,7 @@ public:
     Mesh(Mesh&& other) noexcept;
 
     void draw() const;
+    void drawInstanced(unsigned int instanceVbo, int instanceCount) const;
 
     // Quadrado deitado no plano XZ, centrado na origem e virado para cima.
     // size: lado do quadrado. textureTile: a textura se repete a cada textureTile unidades.

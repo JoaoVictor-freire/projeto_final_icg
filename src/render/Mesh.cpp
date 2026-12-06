@@ -1,6 +1,8 @@
 #include "render/Mesh.h"
 
 #include <glad/gl.h>
+#include <glm/mat4x4.hpp>
+#include <glm/vec4.hpp>
 
 #include <cstddef>
 
@@ -61,6 +63,26 @@ Mesh::~Mesh() {
 void Mesh::draw() const {
     glBindVertexArray(vao_);
     glDrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+}
+
+void Mesh::drawInstanced(unsigned int instanceVbo, int instanceCount) const {
+    if (instanceCount <= 0) {
+        return;
+    }
+    glBindVertexArray(vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, instanceVbo);
+    // Uma mat4 ocupa 4 atributos consecutivos (locais 4..7); o divisor 1 faz
+    // o OpenGL avançar uma matriz por instância em vez de uma por vértice.
+    for (unsigned int col = 0; col < 4; col++) {
+        unsigned int location = 4 + col;
+        glEnableVertexAttribArray(location);
+        glVertexAttribPointer(location, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4),
+                              reinterpret_cast<void*>(col * sizeof(glm::vec4)));
+        glVertexAttribDivisor(location, 1);
+    }
+    glDrawElementsInstanced(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr, instanceCount);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);
 }
 

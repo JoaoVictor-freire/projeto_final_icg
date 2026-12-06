@@ -4,17 +4,17 @@
 #include <cmath>
 
 Animator::Animator(const AnimationData* data)
-    : data_(data),
-      finalBoneMatrices_(kMaxBones, glm::mat4(1.0f)),
-      previousBoneMatrices_(kMaxBones, glm::mat4(1.0f)) {}
+    : data_(data), finalBoneMatrices_(kMaxBones, glm::mat4(1.0f)) {}
 
 void Animator::playClip(const AnimationClip* clip, bool loop, float blendDuration) {
     if (clip_ != nullptr && blendDuration > 0.0f) {
-        std::copy(finalBoneMatrices_.begin(), finalBoneMatrices_.end(),
-                  previousBoneMatrices_.begin());
+        previousClip_ = clip_;
+        previousTime_ = currentTime_;
         blendTime_ = 0.0f;
         blendDuration_ = blendDuration;
     } else {
+        previousClip_ = nullptr;
+        previousTime_ = 0.0f;
         blendTime_ = 0.0f;
         blendDuration_ = 0.0f;
     }
@@ -37,29 +37,35 @@ void Animator::update(float deltaTime) {
             finished_ = true;
         }
     }
-    computeBoneTransforms(data_->root, glm::mat4(1.0f));
 
-    if (blendDuration_ > 0.0f) {
+    float blendAlpha = 1.0f;
+    if (previousClip_ && blendDuration_ > 0.0f) {
         blendTime_ += deltaTime;
-        float alpha = std::min(1.0f, blendTime_ / blendDuration_);
-        int boneCount = std::min<int>(kMaxBones, static_cast<int>(data_->boneOffsets.size()));
-        for (int i = 0; i < boneCount; ++i) {
-            finalBoneMatrices_[i] =
-                previousBoneMatrices_[i] * (1.0f - alpha) + finalBoneMatrices_[i] * alpha;
-        }
-        if (alpha >= 1.0f) {
+        blendAlpha = std::min(1.0f, blendTime_ / blendDuration_);
+        if (blendAlpha >= 1.0f) {
+            previousClip_ = nullptr;
             blendDuration_ = 0.0f;
         }
     }
+
+    computeBoneTransforms(data_->root, glm::mat4(1.0f), blendAlpha);
 }
 
-void Animator::computeBoneTransforms(const NodeData& node, const glm::mat4& parentTransform) {
+void Animator::computeBoneTransforms(const NodeData& node, const glm::mat4& parentTransform,
+                                     float blendAlpha) {
     // Sem clipe, ou se o clipe não mexe neste nó, vale a pose de repouso do arquivo.
     glm::mat4 localTransform = node.transformation;
-    if (clip_) {
-        if (const Bone* bone = clip_->boneForNode(node.index)) {
-            localTransform = bone->update(currentTime_);
-        }
+    const Bone* curBone = clip_ ? clip_->boneForNode(node.index) : nullptr;
+    const Bone* prevBone = previousClip_ ? previousClip_->boneForNode(node.index) : nullptr;
+
+    if (prevBone && curBone) {
+        LocalPose a = prevBone->sample(previousTime_);
+        LocalPose b = curBone->sample(currentTime_);
+        localTransform = composeTransform(blendPose(a, b, blendAlpha));
+    } else if (curBone) {
+        localTransform = curBone->update(currentTime_);
+    } else if (prevBone) {
+        localTransform = prevBone->update(previousTime_);
     }
     glm::mat4 globalTransform = parentTransform * localTransform;
 
@@ -71,6 +77,6 @@ void Animator::computeBoneTransforms(const NodeData& node, const glm::mat4& pare
     }
 
     for (const NodeData& child : node.children) {
-        computeBoneTransforms(child, globalTransform);
+        computeBoneTransforms(child, globalTransform, blendAlpha);
     }
 }

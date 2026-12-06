@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Programa de shader: um vertex shader (posiciona os vértices na tela)
@@ -32,5 +33,10 @@ public:
     void setMat4Array(const std::string& name, const std::vector<glm::mat4>& matrices) const;
 
 private:
+    int uniformLocation(const std::string& name) const;
+
     unsigned int program_ = 0;
+    // Cache das localizações de uniforms para evitar chamadas repetidas de
+    // glGetUniformLocation no driver a cada objeto e a cada quadro.
+    mutable std::unordered_map<std::string, int> uniformLocations_;
 };

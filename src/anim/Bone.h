@@ -33,6 +33,20 @@ struct KeyScale {
     float timeStamp;
 };
 
+// Pose local decomposta em translação, rotação (quatérnion) e escala.
+struct LocalPose {
+    glm::vec3 position{0.0f};
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 scale{1.0f};
+};
+
+// Compõe uma matriz 4x4 na mesma ordem do Assimp: T * R * S.
+glm::mat4 composeTransform(const LocalPose& pose);
+
+// Mistura duas poses locais com interpolação linear em posição/escala e
+// SLERP pelo arco mais curto na rotação.
+LocalPose blendPose(const LocalPose& a, const LocalPose& b, float alpha);
+
 // Quadros-chave de um nó da hierarquia dentro de uma animação. Não guarda
 // estado: o mesmo clipe é compartilhado por todos os animais da mesma espécie.
 class Bone {
@@ -40,6 +54,9 @@ public:
     explicit Bone(const aiNodeAnim* channel);
     Bone(std::string name, std::vector<KeyPosition> positions, std::vector<KeyRotation> rotations,
          std::vector<KeyScale> scales);
+
+    // Pose local (posição, rotação, escala) no instante animationTime (em ticks).
+    LocalPose sample(float animationTime) const;
 
     // Transformação local do nó no instante animationTime (em ticks):
     // posição e escala interpoladas linearmente; rotação com slerp.

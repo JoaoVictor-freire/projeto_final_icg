@@ -2,6 +2,7 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -42,6 +43,7 @@ Animal::Animal(std::string name, std::string soundPath, std::shared_ptr<const Sk
       animator_(&skinnedModel_->animation()) {
     idleClip_ = skinnedModel_->findClip("Idle");
     walkClip_ = skinnedModel_->findClip("Walk");
+    hasWalkClip_ = (walkClip_ != nullptr);
     if (!walkClip_) {
         walkClip_ = idleClip_;  // porco, ovelha e lhama não têm animação de andar
     }
@@ -77,6 +79,8 @@ bool Animal::interact(const glm::vec3& cameraPosition) {
     }
     state_ = AnimalState::Reacting;
     reactionTime_ = 0.0f;
+    rollZ_ = 0.0f;
+    walkCycleTime_ = 0.0f;
     targetRotationY_ = yawTowards(glm::vec2(position_.x, position_.z),
                                   glm::vec2(cameraPosition.x, cameraPosition.z));
     return true;
@@ -99,6 +103,18 @@ void Animal::update(float deltaTime) {
         position_.x = posXZ.x;
         position_.z = posXZ.y;
     }
+
+    if (state_ == AnimalState::Walk && !hasWalkClip_) {
+        walkCycleTime_ += deltaTime;
+        position_.y = groundY_ + 0.07f * std::fabs(std::sin(walkCycleTime_ * 8.0f));
+        rollZ_ = 4.0f * std::sin(walkCycleTime_ * 8.0f);
+    } else {
+        if (state_ != AnimalState::Reacting || jumpClip_ != nullptr) {
+            position_.y = groundY_;
+        }
+        rollZ_ *= std::max(0.0f, 1.0f - 10.0f * deltaTime);
+    }
+
     updateAnimation(deltaTime);
 }
 
@@ -131,6 +147,8 @@ void Animal::updateReaction(float deltaTime) {
 void Animal::finishReaction() {
     state_ = AnimalState::Idle;
     position_.y = groundY_;
+    rollZ_ = 0.0f;
+    walkCycleTime_ = 0.0f;
     wander_.idleTimer =
         pickIdleDuration(config::kAnimalIdleMinSeconds, config::kAnimalIdleMaxSeconds, rng_);
 }
