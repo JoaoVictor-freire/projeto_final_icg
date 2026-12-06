@@ -8,6 +8,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/matrix.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -526,6 +527,16 @@ void testCatmullRomSpline() {
 }
 
 void testAnimatorCrossfade() {
+    // Primeiro, prova direta em LocalPose: misturar 0° e 150° via TRS + SLERP
+    // mantém determinante unitário (1.0), sem o encolhimento do lerp de matrizes.
+    LocalPose poseA{glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f)};
+    LocalPose poseB{glm::vec3(2.0f, 0.0f, 0.0f),
+                    glm::angleAxis(glm::radians(150.0f), glm::vec3(0.0f, 1.0f, 0.0f)),
+                    glm::vec3(1.0f)};
+    glm::mat4 slerpMid = composeTransform(blendPose(poseA, poseB, 0.5f));
+    CHECK(isFinite(slerpMid));
+    CHECK(near(glm::determinant(glm::mat3(slerpMid)), 1.0f, 1e-4f));
+
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(projectPath("assets/models/animals/Cow.fbx"),
                                              aiProcess_Triangulate | aiProcess_LimitBoneWeights);
@@ -542,6 +553,15 @@ void testAnimatorCrossfade() {
     }
 
     const int boneCount = std::min<int>(kMaxBones, static_cast<int>(data.boneOffsets.size()));
+
+    // Escala de referência na pose de repouso (determinante da parte 3x3).
+    Animator bindRef(&data);
+    bindRef.playClip(nullptr);
+    bindRef.update(0.0f);
+    std::vector<float> bindDet(boneCount);
+    for (int i = 0; i < boneCount; ++i) {
+        bindDet[i] = glm::determinant(glm::mat3(bindRef.finalBoneMatrices()[i]));
+    }
 
     // Começa em Idle (primeiro playClip: snap imediato, sem misturar com identidade).
     Animator animator(&data);
@@ -562,18 +582,18 @@ void testAnimatorCrossfade() {
     animator.update(0.1f);  // alpha = 0.5
 
     bool allFiniteMid = true;
-    bool matchesMidBlend = true;
+    bool preservesScale = true;
     bool differsFromIdle = false;
     bool differsFromWalk = false;
     for (int i = 0; i < boneCount; ++i) {
         const glm::mat4& m = animator.finalBoneMatrices()[i];
         allFiniteMid = allFiniteMid && isFinite(m);
-        glm::mat4 expected = idlePose[i] * 0.5f + walkMid[i] * 0.5f;
+        float det = glm::determinant(glm::mat3(m));
+        if (!(det > 0.0f && near(det, bindDet[i], 1e-3f * bindDet[i]))) {
+            preservesScale = false;
+        }
         for (int c = 0; c < 4; ++c) {
             for (int r = 0; r < 4; ++r) {
-                if (!near(m[c][r], expected[c][r], 1e-4f)) {
-                    matchesMidBlend = false;
-                }
                 if (std::fabs(m[c][r] - idlePose[i][c][r]) > 1e-3f) {
                     differsFromIdle = true;
                 }
@@ -584,7 +604,7 @@ void testAnimatorCrossfade() {
         }
     }
     CHECK(allFiniteMid);
-    CHECK(matchesMidBlend);
+    CHECK(preservesScale);
     CHECK(differsFromIdle);
     CHECK(differsFromWalk);
 

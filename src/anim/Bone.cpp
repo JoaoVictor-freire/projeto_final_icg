@@ -40,6 +40,21 @@ glm::quat slerp(const glm::quat& a, const glm::quat& b, float t) {
 
 }  // namespace
 
+glm::mat4 composeTransform(const LocalPose& pose) {
+    // Mesma ordem do Assimp: escala, depois rotação, depois translação.
+    glm::mat4 transform = glm::translate(glm::mat4(1.0f), pose.position);
+    transform *= glm::mat4_cast(pose.rotation);
+    return glm::scale(transform, pose.scale);
+}
+
+LocalPose blendPose(const LocalPose& a, const LocalPose& b, float alpha) {
+    return {
+        glm::mix(a.position, b.position, alpha),
+        glm::normalize(glm::slerp(a.rotation, b.rotation, alpha)),
+        glm::mix(a.scale, b.scale, alpha),
+    };
+}
+
 Bone::Bone(const aiNodeAnim* channel) : name_(channel->mNodeName.C_Str()) {
     positions_.reserve(channel->mNumPositionKeys);
     for (unsigned int i = 0; i < channel->mNumPositionKeys; i++) {
@@ -69,13 +84,14 @@ Bone::Bone(std::string name, std::vector<KeyPosition> positions,
       rotations_(std::move(rotations)),
       scales_(std::move(scales)) {}
 
-glm::mat4 Bone::update(float animationTime) const {
-    glm::vec3 position = sampleKeys(positions_, animationTime, glm::vec3(0.0f), lerp);
-    glm::quat rotation = sampleKeys(rotations_, animationTime, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), slerp);
-    glm::vec3 scale = sampleKeys(scales_, animationTime, glm::vec3(1.0f), lerp);
+LocalPose Bone::sample(float animationTime) const {
+    return {
+        sampleKeys(positions_, animationTime, glm::vec3(0.0f), lerp),
+        sampleKeys(rotations_, animationTime, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), slerp),
+        sampleKeys(scales_, animationTime, glm::vec3(1.0f), lerp),
+    };
+}
 
-    // Mesma ordem do Assimp: escala, depois rotação, depois translação.
-    glm::mat4 transform = glm::translate(glm::mat4(1.0f), position);
-    transform *= glm::mat4_cast(rotation);
-    return glm::scale(transform, scale);
+glm::mat4 Bone::update(float animationTime) const {
+    return composeTransform(sample(animationTime));
 }

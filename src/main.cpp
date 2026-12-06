@@ -218,28 +218,29 @@ std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wi
 }
 
 void renderShadowPass(const ShadowMap& shadowMap, const Scene& scene, const Shader& shadowShader,
-                      const Shader& skinnedShadowShader, const glm::mat4& lightSpace, int fbWidth,
-                      int fbHeight) {
+                      const Shader& instancedShadowShader, const Shader& skinnedShadowShader,
+                      const glm::mat4& lightSpace, int fbWidth, int fbHeight) {
     shadowMap.beginPass();
-    for (const Shader* shader : {&shadowShader, &skinnedShadowShader}) {
+    for (const Shader* shader : {&shadowShader, &instancedShadowShader, &skinnedShadowShader}) {
         shader->use();
         shader->setMat4("uLightSpaceMatrix", lightSpace);
     }
     // O chão não projeta sombra em nada (está embaixo de tudo).
-    scene.drawShadow(shadowShader, skinnedShadowShader);
+    scene.drawShadow(shadowShader, instancedShadowShader, skinnedShadowShader);
     shadowMap.endPass(fbWidth, fbHeight);
 }
 
 void renderScenePass(const FrameLighting& frame, const Shader& basicShader,
-                     const Shader& skinnedShader, const ShadowMap& shadowMap, const Mesh& ground,
-                     const Texture& groundTexture, const Scene& scene, const Skybox& skybox,
-                     bool wireframe) {
+                     const Shader& instancedShader, const Shader& skinnedShader,
+                     const ShadowMap& shadowMap, const Mesh& ground, const Texture& groundTexture,
+                     const Scene& scene, const Skybox& skybox, bool wireframe) {
     // O fundo usa a cor da neblina (só aparece se o céu não carregar).
     glm::vec3 clearColor = glm::pow(frame.sun.fogColor, glm::vec3(1.0f / 2.2f));
     glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     setFrameUniforms(basicShader, frame);
+    setFrameUniforms(instancedShader, frame);
     setFrameUniforms(skinnedShader, frame);
     shadowMap.bindDepthTexture(1);
 
@@ -260,7 +261,7 @@ void renderScenePass(const FrameLighting& frame, const Shader& basicShader,
 
     // Construções, cercas, plantas e animais do scene.txt
     basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
-    scene.draw(basicShader, skinnedShader);
+    scene.draw(basicShader, instancedShader, skinnedShader);
 
     // O céu volta a ser preenchido; ele vai por último e só aparece onde nada foi desenhado.
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -283,10 +284,15 @@ int main(int argc, char** argv) {
         glEnable(GL_DEPTH_TEST);
 
         Shader basicShader(projectPath("shaders/basic.vert"), projectPath("shaders/basic.frag"));
+        // Objetos estáticos em lote: mesmo fragment shader, matriz de modelo por instância.
+        Shader instancedShader(projectPath("shaders/instanced.vert"),
+                               projectPath("shaders/basic.frag"));
         // Animais animados: mesmo fragment shader, vertex shader com ossos (etapa 9).
         Shader skinnedShader(projectPath("shaders/skinned.vert"), projectPath("shaders/basic.frag"));
-        // Passo de sombra: só profundidade, com e sem ossos.
+        // Passo de sombra: só profundidade, estático, instanciado e com ossos.
         Shader shadowShader(projectPath("shaders/shadow.vert"), projectPath("shaders/shadow.frag"));
+        Shader instancedShadowShader(projectPath("shaders/shadow_instanced.vert"),
+                                     projectPath("shaders/shadow.frag"));
         Shader skinnedShadowShader(projectPath("shaders/shadow_skinned.vert"),
                                    projectPath("shaders/shadow.frag"));
         ShadowMap shadowMap(config::kShadowMapSize);
@@ -408,13 +414,13 @@ int main(int argc, char** argv) {
             frame.lightSpace = ShadowMap::computeLightSpaceMatrix(frame.sun.direction);
             frame.shadowsOn = frame.sun.shadowStrength > 0.0f;
             if (frame.shadowsOn) {
-                renderShadowPass(shadowMap, scene, shadowShader, skinnedShadowShader,
-                                 frame.lightSpace, fbWidth, fbHeight);
+                renderShadowPass(shadowMap, scene, shadowShader, instancedShadowShader,
+                                 skinnedShadowShader, frame.lightSpace, fbWidth, fbHeight);
             }
 
             // 3b. Cena vista pela câmera: cenário, animais e, por último, o céu.
-            renderScenePass(frame, basicShader, skinnedShader, shadowMap, ground, groundTexture,
-                            scene, skybox, wireframe);
+            renderScenePass(frame, basicShader, instancedShader, skinnedShader, shadowMap, ground,
+                            groundTexture, scene, skybox, wireframe);
 
             framesRendered++;
             if (!options.screenshotPath.empty() && framesRendered >= 3) {

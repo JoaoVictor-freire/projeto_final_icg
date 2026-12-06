@@ -33,15 +33,17 @@ public:
 
 private:
     // Desce a hierarquia acumulando as transformações dos pais.
-    void computeBoneTransforms(const NodeData& node, const glm::mat4& parentTransform);
+    void computeBoneTransforms(const NodeData& node, const glm::mat4& parentTransform,
+                               float blendAlpha);
 
     const AnimationData* data_;
     const AnimationClip* clip_ = nullptr;
     float currentTime_ = 0.0f;  // em ticks
     bool loop_ = true;
     bool finished_ = false;
-    std::vector<glm::mat4> finalBoneMatrices_;     // sempre kMaxBones matrizes
-    std::vector<glm::mat4> previousBoneMatrices_;  // pose anterior para crossfade
+    std::vector<glm::mat4> finalBoneMatrices_;  // sempre kMaxBones matrizes
+    const AnimationClip* previousClip_ = nullptr;
+    float previousTime_ = 0.0f;  // instante congelado do clipe anterior (em ticks)
     float blendTime_ = 0.0f;
     float blendDuration_ = 0.0f;
 };

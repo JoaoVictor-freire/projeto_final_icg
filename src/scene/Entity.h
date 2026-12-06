@@ -35,6 +35,7 @@ public:
     std::vector<Circle> collisionCircles() const;
 
     const glm::vec3& position() const { return position_; }
+    const std::shared_ptr<const Model>& model() const { return model_; }
 
 protected:
     // Para subclasses que desenham outro tipo de modelo (animais animados):
@@ -51,6 +52,7 @@ protected:
     std::shared_ptr<const Model> model_;  // nullptr quando a subclasse desenha outro modelo
     glm::vec3 position_;
     float rotationY_;  // graus
+    float rollZ_ = 0.0f;  // inclinação lateral em graus (usada pelo andar procedural)
     float scale_;
 
     // Círculos de colisão em volta da origem do modelo, sem giro nem posição.

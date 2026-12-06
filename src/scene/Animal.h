@@ -72,4 +72,6 @@ private:
     const AnimationClip* idleClip_ = nullptr;
     const AnimationClip* walkClip_ = nullptr;  // Idle para quem não tem Walk
     const AnimationClip* jumpClip_ = nullptr;  // nullptr: pulo feito movendo o animal em Y
+    bool hasWalkClip_ = false;
+    float walkCycleTime_ = 0.0f;
 };

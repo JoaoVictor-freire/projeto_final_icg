@@ -1,8 +1,13 @@
 #include "scene/Scene.h"
 
+#include <glad/gl.h>
+#include <glm/mat4x4.hpp>
+
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
+#include <utility>
 
 #include "Config.h"
 #include "core/Paths.h"
@@ -30,6 +35,38 @@ std::shared_ptr<const ModelType> loadCachedModel(
 
 }  // namespace
 
+Scene::InstancedBatch::InstancedBatch(std::shared_ptr<const Model> model,
+                                      unsigned int instanceVbo, int instanceCount)
+    : model(std::move(model)), instanceVbo(instanceVbo), instanceCount(instanceCount) {}
+
+Scene::InstancedBatch::~InstancedBatch() {
+    if (instanceVbo != 0) {
+        glDeleteBuffers(1, &instanceVbo);
+    }
+}
+
+Scene::InstancedBatch::InstancedBatch(InstancedBatch&& other) noexcept
+    : model(std::move(other.model)),
+      instanceVbo(other.instanceVbo),
+      instanceCount(other.instanceCount) {
+    other.instanceVbo = 0;
+    other.instanceCount = 0;
+}
+
+Scene::InstancedBatch& Scene::InstancedBatch::operator=(InstancedBatch&& other) noexcept {
+    if (this != &other) {
+        if (instanceVbo != 0) {
+            glDeleteBuffers(1, &instanceVbo);
+        }
+        model = std::move(other.model);
+        instanceVbo = other.instanceVbo;
+        instanceCount = other.instanceCount;
+        other.instanceVbo = 0;
+        other.instanceCount = 0;
+    }
+    return *this;
+}
+
 bool Scene::load(const std::string& path) {
     std::ifstream file(path);
     if (!file) {
@@ -39,6 +76,7 @@ bool Scene::load(const std::string& path) {
     }
 
     objects_.clear();
+    instancedBatches_.clear();
     animals_.clear();
     staticCollisionCircles_.clear();
     int lineNumber = 0;
@@ -101,8 +139,43 @@ bool Scene::load(const std::string& path) {
         animalHomesBuffer_.push_back(animal->home());
     }
 
-    std::printf("Cena carregada: %s (%zu objetos, %zu animais, %zu modelos diferentes)\n",
-                path.c_str(), objects_.size(), animals_.size(), models_.size() + skinnedModels_.size());
+    // Agrupa os objetos estáticos por modelo compartilhado e envia as matrizes
+    // de cada lote uma única vez para a GPU (GL_STATIC_DRAW).
+    struct BatchBuild {
+        std::shared_ptr<const Model> model;
+        std::vector<glm::mat4> matrices;
+    };
+    std::vector<BatchBuild> grouped;
+    std::unordered_map<const Model*, std::size_t> batchByModel;
+    for (const auto& object : objects_) {
+        const std::shared_ptr<const Model>& model = object->model();
+        if (!model) {
+            continue;
+        }
+        auto [it, inserted] = batchByModel.emplace(model.get(), grouped.size());
+        if (inserted) {
+            grouped.push_back({model, {}});
+        }
+        grouped[it->second].matrices.push_back(object->modelMatrix());
+    }
+    instancedBatches_.reserve(grouped.size());
+    for (auto& group : grouped) {
+        unsigned int vbo = 0;
+        glGenBuffers(1, &vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(group.matrices.size() * sizeof(glm::mat4)),
+                     group.matrices.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        instancedBatches_.emplace_back(std::move(group.model), vbo,
+                                       static_cast<int>(group.matrices.size()));
+    }
+
+    std::printf(
+        "Cena carregada: %s (%zu objetos em %zu lotes instanciados, %zu animais, %zu modelos "
+        "diferentes)\n",
+        path.c_str(), objects_.size(), instancedBatches_.size(), animals_.size(),
+        models_.size() + skinnedModels_.size());
     return true;
 }
 
@@ -138,14 +211,21 @@ Animal* Scene::findInteractionTarget(const glm::vec3& cameraPosition,
     return index >= 0 ? animals_[index].get() : nullptr;
 }
 
-void Scene::draw(const Shader& staticShader, const Shader& skinnedShader) const {
-    // Agrupa por shader para trocar de programa só duas vezes por quadro.
-    staticShader.use();
-    for (const auto& object : objects_) {
-        object->draw(staticShader);
+void Scene::draw(const Shader& staticShader, const Shader& instancedShader,
+                 const Shader& skinnedShader) const {
+    // Agrupa por shader para minimizar trocas de programa e chamadas de desenho.
+    instancedShader.use();
+    for (const InstancedBatch& batch : instancedBatches_) {
+        batch.model->drawInstanced(instancedShader, batch.instanceVbo, batch.instanceCount);
     }
+
+    bool staticShaderBound = false;
     for (const auto& animal : animals_) {
         if (!animal->isAnimated()) {
+            if (!staticShaderBound) {
+                staticShader.use();
+                staticShaderBound = true;
+            }
             animal->draw(staticShader);
         }
     }
@@ -158,13 +238,20 @@ void Scene::draw(const Shader& staticShader, const Shader& skinnedShader) const 
     }
 }
 
-void Scene::drawShadow(const Shader& staticShadowShader, const Shader& skinnedShadowShader) const {
-    staticShadowShader.use();
-    for (const auto& object : objects_) {
-        object->drawDepth(staticShadowShader);
+void Scene::drawShadow(const Shader& staticShadowShader, const Shader& instancedShadowShader,
+                       const Shader& skinnedShadowShader) const {
+    instancedShadowShader.use();
+    for (const InstancedBatch& batch : instancedBatches_) {
+        batch.model->drawGeometryInstanced(batch.instanceVbo, batch.instanceCount);
     }
+
+    bool staticShaderBound = false;
     for (const auto& animal : animals_) {
         if (!animal->isAnimated()) {
+            if (!staticShaderBound) {
+                staticShadowShader.use();
+                staticShaderBound = true;
+            }
             animal->drawDepth(staticShadowShader);
         }
     }
