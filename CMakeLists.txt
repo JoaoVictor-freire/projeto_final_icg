@@ -153,6 +153,7 @@ add_executable(fazenda
   src/scene/Entity.cpp
   src/scene/Interaction.cpp
   src/scene/Scene.cpp
+  src/scene/Spline.cpp
   src/scene/Wander.cpp
 )
 target_include_directories(fazenda PRIVATE src)
@@ -182,6 +183,7 @@ add_executable(fazenda_testes
   src/anim/Bone.cpp
   src/scene/Collision.cpp
   src/scene/Interaction.cpp
+  src/scene/Spline.cpp
   src/scene/Wander.cpp
 )
 target_include_directories(fazenda_testes PRIVATE src)

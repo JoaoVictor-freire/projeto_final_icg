@@ -62,3 +62,31 @@ void stepWander(AnimalState& state, glm::vec2& positionXZ, float& rotationY, Wan
         wander.idleTimer = pickIdleDuration(config.idleMinSeconds, config.idleMaxSeconds, rng);
     }
 }
+
+void separatePositions(std::vector<glm::vec2>& positions, const std::vector<float>& radii,
+                       const std::vector<glm::vec2>& homes, float maxRadius) {
+    const std::size_t count = std::min({positions.size(), radii.size(), homes.size()});
+    for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t j = i + 1; j < count; ++j) {
+            glm::vec2 delta = positions[j] - positions[i];
+            float dist = glm::length(delta);
+            float minDist = radii[i] + radii[j];
+            if (dist < minDist) {
+                glm::vec2 dir = (dist > 1e-6f) ? (delta / dist) : glm::vec2(1.0f, 0.0f);
+                float push = 0.5f * (minDist - dist);
+                positions[i] -= dir * push;
+                positions[j] += dir * push;
+            }
+        }
+    }
+
+    if (maxRadius >= 0.0f) {
+        for (std::size_t i = 0; i < count; ++i) {
+            glm::vec2 offset = positions[i] - homes[i];
+            float offsetLen = glm::length(offset);
+            if (offsetLen > maxRadius) {
+                positions[i] = homes[i] + (offset / offsetLen) * maxRadius;
+            }
+        }
+    }
+}

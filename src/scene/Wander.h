@@ -3,6 +3,7 @@
 #include <glm/vec2.hpp>
 
 #include <random>
+#include <vector>
 
 enum class AnimalState {
     Idle,      // parado
@@ -40,3 +41,8 @@ float pickIdleDuration(float minSeconds, float maxSeconds, std::mt19937& rng);
 // Avança um passo do passeio no plano XZ. Não mexe em nada durante Reacting.
 void stepWander(AnimalState& state, glm::vec2& positionXZ, float& rotationY, WanderState& wander,
                 const WanderConfig& config, float deltaTime, std::mt19937& rng);
+
+// Afasta animais sobrepostos no plano XZ mantendo cada um dentro de maxRadius
+// da sua posição de origem (home).
+void separatePositions(std::vector<glm::vec2>& positions, const std::vector<float>& radii,
+                       const std::vector<glm::vec2>& homes, float maxRadius);

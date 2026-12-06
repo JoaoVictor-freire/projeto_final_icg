@@ -18,7 +18,9 @@ public:
     explicit Animator(const AnimationData* data = nullptr);
 
     // Começa o clipe do início. clip == nullptr mostra a pose de repouso.
-    void playClip(const AnimationClip* clip, bool loop = true);
+    // Quando já há um clipe ativo e blendDuration > 0, faz crossfade suave a
+    // partir da pose anterior sem alocar memória.
+    void playClip(const AnimationClip* clip, bool loop = true, float blendDuration = 0.2f);
 
     // Avança o tempo e recalcula finalBoneMatrices(). Não aloca memória.
     void update(float deltaTime);
@@ -38,5 +40,8 @@ private:
     float currentTime_ = 0.0f;  // em ticks
     bool loop_ = true;
     bool finished_ = false;
-    std::vector<glm::mat4> finalBoneMatrices_;  // sempre kMaxBones matrizes
+    std::vector<glm::mat4> finalBoneMatrices_;     // sempre kMaxBones matrizes
+    std::vector<glm::mat4> previousBoneMatrices_;  // pose anterior para crossfade
+    float blendTime_ = 0.0f;
+    float blendDuration_ = 0.0f;
 };

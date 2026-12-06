@@ -22,6 +22,7 @@
 #include "core/Paths.h"
 #include "scene/Collision.h"
 #include "scene/Interaction.h"
+#include "scene/Spline.h"
 #include "scene/Wander.h"
 
 namespace {
@@ -475,6 +476,169 @@ void testAnimatorSpeed() {
     CHECK(elapsed.count() < 100.0);
 }
 
+void testCatmullRomSpline() {
+    std::vector<glm::vec3> points = {
+        glm::vec3(0.0f, 5.0f, 10.0f),
+        glm::vec3(10.0f, 6.0f, 0.0f),
+        glm::vec3(0.0f, 7.0f, -10.0f),
+        glm::vec3(-10.0f, 6.0f, 0.0f),
+        glm::vec3(-5.0f, 5.5f, 8.0f),
+    };
+    CatmullRomSpline spline(points, true);
+
+    // Passa exatamente por todos os pontos de controle em t = i / N.
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        float t = static_cast<float>(i) / static_cast<float>(points.size());
+        glm::vec3 p = spline.evaluate(t);
+        CHECK(glm::length(p - points[i]) < 1e-4f);
+    }
+
+    // Wrap suave em t = 0, t = 1 e valores fora de [0, 1).
+    CHECK(glm::length(spline.evaluate(0.0f) - spline.evaluate(1.0f)) < 1e-4f);
+    CHECK(glm::length(spline.evaluate(-0.25f) - spline.evaluate(0.75f)) < 1e-4f);
+    CHECK(glm::length(spline.evaluate(1.3f) - spline.evaluate(0.3f)) < 1e-4f);
+    CHECK(glm::length(spline.evaluate(0.9999f) - spline.evaluate(0.0f)) < 0.05f);
+
+    // Continuidade e tangente analítica finita, unitária e não nula ao longo do laço.
+    const int samples = 100;
+    glm::vec3 prev = spline.evaluate(0.0f);
+    for (int i = 1; i <= samples; ++i) {
+        float t = static_cast<float>(i) / static_cast<float>(samples);
+        glm::vec3 curr = spline.evaluate(t);
+        glm::vec3 tan = spline.tangent(t);
+        CHECK(std::isfinite(curr.x) && std::isfinite(curr.y) && std::isfinite(curr.z));
+        CHECK(std::isfinite(tan.x) && std::isfinite(tan.y) && std::isfinite(tan.z));
+        CHECK(near(glm::length(tan), 1.0f, 1e-3f));
+        CHECK(glm::length(curr - prev) < 1.5f);
+        prev = curr;
+    }
+
+    // Seguro com menos de 4 pontos.
+    CatmullRomSpline emptySpline({});
+    CHECK(glm::length(emptySpline.evaluate(0.5f)) < 1e-5f);
+    CHECK(glm::length(emptySpline.tangent(0.5f) - glm::vec3(0.0f, 0.0f, -1.0f)) < 1e-5f);
+
+    CatmullRomSpline tinySpline({glm::vec3(1.0f, 2.0f, 3.0f), glm::vec3(4.0f, 5.0f, 6.0f)});
+    CHECK(glm::length(tinySpline.evaluate(0.5f) - glm::vec3(1.0f, 2.0f, 3.0f)) < 1e-5f);
+    CHECK(glm::length(tinySpline.tangent(0.5f) - glm::vec3(0.0f, 0.0f, -1.0f)) < 1e-5f);
+}
+
+void testAnimatorCrossfade() {
+    Assimp::Importer importer;
+    const aiScene* scene = importer.ReadFile(projectPath("assets/models/animals/Cow.fbx"),
+                                             aiProcess_Triangulate | aiProcess_LimitBoneWeights);
+    CHECK(scene != nullptr);
+    if (!scene) {
+        return;
+    }
+    AnimationData data = loadAnimationData(scene);
+    const AnimationClip* idle = data.findClip("Idle");
+    const AnimationClip* walk = data.findClip("Walk");
+    CHECK(idle != nullptr && walk != nullptr);
+    if (!idle || !walk) {
+        return;
+    }
+
+    const int boneCount = std::min<int>(kMaxBones, static_cast<int>(data.boneOffsets.size()));
+
+    // Começa em Idle (primeiro playClip: snap imediato, sem misturar com identidade).
+    Animator animator(&data);
+    animator.playClip(idle, true);
+    animator.update(0.25f);
+    const std::vector<glm::mat4> idlePose = animator.finalBoneMatrices();
+
+    // Referência pura de Walk (sem crossfade) em t = 0.1s e t = 0.25s.
+    Animator walkRef(&data);
+    walkRef.playClip(walk, true, 0.0f);
+    walkRef.update(0.1f);
+    const std::vector<glm::mat4> walkMid = walkRef.finalBoneMatrices();
+    walkRef.update(0.15f);
+    const std::vector<glm::mat4> walkEnd = walkRef.finalBoneMatrices();
+
+    // Troca de Idle para Walk com blendDuration = 0.2s.
+    animator.playClip(walk, true, 0.2f);
+    animator.update(0.1f);  // alpha = 0.5
+
+    bool allFiniteMid = true;
+    bool matchesMidBlend = true;
+    bool differsFromIdle = false;
+    bool differsFromWalk = false;
+    for (int i = 0; i < boneCount; ++i) {
+        const glm::mat4& m = animator.finalBoneMatrices()[i];
+        allFiniteMid = allFiniteMid && isFinite(m);
+        glm::mat4 expected = idlePose[i] * 0.5f + walkMid[i] * 0.5f;
+        for (int c = 0; c < 4; ++c) {
+            for (int r = 0; r < 4; ++r) {
+                if (!near(m[c][r], expected[c][r], 1e-4f)) {
+                    matchesMidBlend = false;
+                }
+                if (std::fabs(m[c][r] - idlePose[i][c][r]) > 1e-3f) {
+                    differsFromIdle = true;
+                }
+                if (std::fabs(m[c][r] - walkMid[i][c][r]) > 1e-3f) {
+                    differsFromWalk = true;
+                }
+            }
+        }
+    }
+    CHECK(allFiniteMid);
+    CHECK(matchesMidBlend);
+    CHECK(differsFromIdle);
+    CHECK(differsFromWalk);
+
+    // Em t = 0.25s (> 0.2s), o crossfade terminou e converge para Walk puro.
+    animator.update(0.15f);
+    bool allFiniteEnd = true;
+    bool matchesEnd = true;
+    for (int i = 0; i < boneCount; ++i) {
+        const glm::mat4& m = animator.finalBoneMatrices()[i];
+        allFiniteEnd = allFiniteEnd && isFinite(m);
+        for (int c = 0; c < 4; ++c) {
+            for (int r = 0; r < 4; ++r) {
+                if (!near(m[c][r], walkEnd[i][c][r], 1e-4f)) {
+                    matchesEnd = false;
+                }
+            }
+        }
+    }
+    CHECK(allFiniteEnd);
+    CHECK(matchesEnd);
+}
+
+void testSeparatePositions() {
+    // Dois animais sobrepostos são afastados para >= r1 + r2 dentro do cercado.
+    std::vector<glm::vec2> pos = {glm::vec2(0.0f, 0.0f), glm::vec2(0.5f, 0.0f)};
+    std::vector<float> radii = {0.8f, 0.7f};
+    std::vector<glm::vec2> homes = {glm::vec2(0.0f, 0.0f), glm::vec2(0.0f, 0.0f)};
+    const float maxRadius = 3.0f;
+
+    separatePositions(pos, radii, homes, maxRadius);
+    CHECK(glm::length(pos[1] - pos[0]) >= radii[0] + radii[1] - 1e-4f);
+    CHECK(glm::length(pos[0] - homes[0]) <= maxRadius + 1e-4f);
+    CHECK(glm::length(pos[1] - homes[1]) <= maxRadius + 1e-4f);
+
+    // Posições coincidentes: empurra ao longo de (1, 0).
+    std::vector<glm::vec2> samePos = {glm::vec2(1.0f, 2.0f), glm::vec2(1.0f, 2.0f)};
+    std::vector<float> sameRadii = {0.5f, 0.5f};
+    std::vector<glm::vec2> sameHomes = {glm::vec2(1.0f, 2.0f), glm::vec2(1.0f, 2.0f)};
+    separatePositions(samePos, sameRadii, sameHomes, 3.0f);
+    CHECK(near(samePos[0].x, 0.5f) && near(samePos[0].y, 2.0f));
+    CHECK(near(samePos[1].x, 1.5f) && near(samePos[1].y, 2.0f));
+
+    // Animal perto da borda do raio máximo nunca sai de home + maxRadius.
+    std::vector<glm::vec2> edgePos = {glm::vec2(2.8f, 0.0f), glm::vec2(2.6f, 0.0f)};
+    std::vector<float> edgeRadii = {0.8f, 0.8f};
+    std::vector<glm::vec2> edgeHomes = {glm::vec2(0.0f, 0.0f), glm::vec2(0.0f, 0.0f)};
+    separatePositions(edgePos, edgeRadii, edgeHomes, maxRadius);
+    CHECK(glm::length(edgePos[0] - edgeHomes[0]) <= maxRadius + 1e-4f);
+    CHECK(glm::length(edgePos[1] - edgeHomes[1]) <= maxRadius + 1e-4f);
+
+    // Animais já separados não mudam de lugar.
+    std::vector<glm::vec2> farPos = {glm::vec2(-2.0f, 0.0f), glm::vec2(2.0f, 0.0f)};
+    separatePositions(farPos, radii, homes, maxRadius);
+    CHECK(near(farPos[0].x, -2.0f) && near(farPos[1].x, 2.0f));
+}
+
 }  // namespace
 
 int main() {
@@ -492,6 +656,9 @@ int main() {
     testAnimatorWithoutData();
     testRealAnimals();
     testAnimatorSpeed();
+    testCatmullRomSpline();
+    testAnimatorCrossfade();
+    testSeparatePositions();
 
     if (failures > 0) {
         std::printf("%d verificações falharam.\n", failures);
