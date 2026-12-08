@@ -81,6 +81,7 @@ bool Scene::load(const std::string& path) {
     instancedBatches_.clear();
     doors_.clear();
     animals_.clear();
+    pointLightPositions_.clear();
     staticCollisionCircles_.clear();
     int lineNumber = 0;
     std::string line;
@@ -112,6 +113,11 @@ bool Scene::load(const std::string& path) {
             std::vector<LocalBoxXZ> wallBoxes = openBuildingCollisionBoxes(modelPath);
             if (!wallBoxes.empty()) {
                 entity->setLocalCollisionBoxes(wallBoxes, config::kWallCollisionRadius);
+            }
+            if (pathEndsWith(modelPath, "Lantern.obj") &&
+                static_cast<int>(pointLightPositions_.size()) < config::kMaxPointLights) {
+                pointLightPositions_.push_back(
+                    position + glm::vec3(0.0f, config::kLanternLightOffsetY * scale, 0.0f));
             }
             objects_.push_back(std::move(entity));
         } else if (type == "porta") {

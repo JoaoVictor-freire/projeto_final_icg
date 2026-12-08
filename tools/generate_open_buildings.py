@@ -8,8 +8,9 @@ de modo que um giro positivo (+95 graus) em torno de Y abra a porta para
 dentro do ambiente.
 
 Cada *_Open.obj remove as 11 ilhas da folha da porta, recorta o vão na parede
-externa e adiciona um revestimento interno limpo (paredes e teto do térreo)
-para esconder as costas ocas dos tijolos e vigas decorativas externas.
+externa e adiciona piso interno fino (em y = 0.02 local, sem z-fighting com o
+terreno) e revestimento interno limpo (paredes e teto do térreo) ajustado para
+esconder as costas ocas dos tijolos, vigas e batentes externos.
 """
 
 from pathlib import Path
@@ -194,10 +195,10 @@ def make_arched_wall_faces(verts, uvs, norms, obj_name, mtl_name, s_group,
 
     if tight_inner:
         # Encosta exatamente na face interna do arco de pedra (root=2430 / 3206)
-        w0, y1_a = 0.176, 0.490
-        w2, y2_a = 0.152, 0.578
-        w3, y3_a = 0.088, 0.642
-        y_apex = 0.666
+        w0, y1_a = 0.1756, 0.4902
+        w2, y2_a = 0.1521, 0.5780
+        w3, y3_a = 0.0878, 0.6423
+        y_apex = 0.6658
     else:
         w0, y1_a = 0.185, 0.495
         w2, y2_a = 0.165, 0.588
@@ -243,9 +244,99 @@ def add_quad(verts, uvs, norms, obj_name, mtl_name, s_group, normal, corners):
     return {"obj": obj_name, "mtl": mtl_name, "s": s_group, "pts": pts}
 
 
+def add_plank_floor(verts, uvs, norms, obj_name, s_group,
+                    x0, x1, z0, z1, y_floor, materials):
+    """Cria um piso interno fino dividido em tábuas/faixas paralelas ao eixo Z,
+    logo acima de y = 0 para evitar z-fighting com a grama do terreno.
+    """
+    faces = []
+    num_planks = len(materials)
+    dx = (x1 - x0) / num_planks
+    for i, mtl_name in enumerate(materials):
+        xa = x0 + i * dx
+        xb = x1 if i == num_planks - 1 else x0 + (i + 1) * dx
+        faces.append(add_quad(
+            verts, uvs, norms, obj_name, mtl_name, s_group, (0.0, 1.0, 0.0),
+            [(xa, y_floor, z0), (xa, y_floor, z1), (xb, y_floor, z1), (xb, y_floor, z0)]
+        ))
+    return faces
+
+
+def add_arched_jamb_collar(verts, uvs, norms, obj_name, mtl_name, s_group,
+                           cx, z_inner, z_outer, y_bottom=0.1240):
+    """Fecha a fresta milimétrica entre a parede interna recuada (z_inner) e o
+    início do túnel de pedra do arco (z_outer), eliminando qualquer linha cinza.
+    """
+    profile = [
+        (cx - 0.1756, y_bottom),
+        (cx - 0.1756, 0.4902),
+        (cx - 0.1521, 0.5780),
+        (cx - 0.0878, 0.6423),
+        (cx, 0.6658),
+        (cx + 0.0878, 0.6423),
+        (cx + 0.1521, 0.5780),
+        (cx + 0.1756, 0.4902),
+        (cx + 0.1756, y_bottom),
+    ]
+    collar = []
+    for (x0, y0), (x1, y1) in zip(profile[:-1], profile[1:]):
+        # Vetor tangente subindo da esquerda para a direita -> normal aponta para dentro do vão
+        tx, ty = x1 - x0, y1 - y0
+        length = math.hypot(tx, ty)
+        nx, ny = ty / length, -tx / length
+        collar.append(add_quad(
+            verts, uvs, norms, obj_name, mtl_name, s_group, (nx, ny, 0.0),
+            [(x0, y0, z_inner), (x0, y0, z_outer), (x1, y1, z_outer), (x1, y1, z_inner)]
+        ))
+    return collar
+
+
+def add_arched_door_rabbet(verts, uvs, norms, obj_name, mtl_name, s_group, cx, z_rabbet):
+    """Adiciona o rebaixo/batente de madeira logo por fora da folha da porta
+    fechada (z = 0.835 > 0.8335), vedando a fresta entre o arco de pedra
+    (±0.1756, topo 0.6658) e a folha de madeira (±0.1556, topo 0.6411) sem
+    interferir na abertura da porta para dentro (-Z).
+    """
+    outer = [
+        (cx - 0.1765, 0.1180),
+        (cx - 0.1765, 0.4902),
+        (cx - 0.1525, 0.5780),
+        (cx - 0.0880, 0.6423),
+        (cx, 0.6665),
+        (cx + 0.0880, 0.6423),
+        (cx + 0.1525, 0.5780),
+        (cx + 0.1765, 0.4902),
+        (cx + 0.1765, 0.1180),
+    ]
+    inner = [
+        (cx - 0.1520, 0.1180),
+        (cx - 0.1520, 0.4850),
+        (cx - 0.1320, 0.5650),
+        (cx - 0.0750, 0.6200),
+        (cx, 0.6360),
+        (cx + 0.0750, 0.6200),
+        (cx + 0.1320, 0.5650),
+        (cx + 0.1520, 0.4850),
+        (cx + 0.1520, 0.1180),
+    ]
+    faces = []
+    for i in range(len(outer) - 1):
+        ox0, oy0 = outer[i]
+        ox1, oy1 = outer[i + 1]
+        ix0, iy0 = inner[i]
+        ix1, iy1 = inner[i + 1]
+        # Face voltada para dentro (-Z) vista de dentro da construção
+        faces.append(add_quad(
+            verts, uvs, norms, obj_name, mtl_name, s_group, (0.0, 0.0, -1.0),
+            [(ox0, oy0, z_rabbet), (ox1, oy1, z_rabbet), (ix1, iy1, z_rabbet), (ix0, iy0, z_rabbet)]
+        ))
+    return faces
+
+
 def process_arched_building(src_name: str, open_name: str, door_name: str,
                             door_center_x: float, hinge_local: tuple,
-                            building_pos: tuple, building_rot_y: float, scale: float):
+                            building_pos: tuple, building_rot_y: float, scale: float,
+                            arch_center_x: float = None):
     mtllib, verts, uvs, norms, faces = parse_obj(VILLAGE_DIR / src_name)
     islands = find_islands(len(verts), faces)
 
@@ -270,26 +361,47 @@ def process_arched_building(src_name: str, open_name: str, door_name: str,
 
     door_faces = [faces[fi] for fi in sorted(door_face_set)]
 
+    if arch_center_x is None:
+        arch_center_x = door_center_x
+
     wf = faces[wall_fi]
     wx, wy, wz = island_bbox(verts, faces, [wall_fi])
     new_wall_faces = make_arched_wall_faces(
         verts, uvs, norms, wf["obj"], wf["mtl"], wf["s"],
-        wx[0], wx[1], wy[0], wy[1], wz[0], door_center_x, normal_z=1.0
+        wx[0], wx[1], wy[0], wy[1], wz[0], arch_center_x, normal_z=1.0
     )
 
-    # Revestimento interno do cômodo térreo (dentro da espessura do arco Z=[0.652..0.873]),
-    # escondendo 100% das costas ocas dos tijolos decorativos externos.
+    # Revestimento interno do cômodo térreo. A parede da porta fica recuada ~0.016
+    # para dentro (iz1 = 0.649 < 0.6515 do arco externo), eliminando a borda cinza
+    # do batente de pedra que antes aparecia pelo lado interno.
     ix0 = wx[0] + 0.105
     ix1 = wx[1] - 0.105
     iz0 = -0.665
-    iz1 = 0.665
+    iz1 = 0.649
     iy0 = 0.000
     iy1 = 0.850
+    y_floor = 0.020
     inner_faces = []
-    # Parede frontal interna (+Z, normal apontando para -Z, encostada no arco interno)
+    # Piso interno fino de tábuas escuras alternadas (y = 0.02 local = 0.06 m no mundo)
+    inner_faces.extend(add_plank_floor(
+        verts, uvs, norms, wf["obj"], wf["s"],
+        ix0, ix1, iz0, iz1, y_floor,
+        ["Wood", "Wood_Light", "Wood", "Wood_Light", "Wood", "Wood_Light", "Wood", "Wood_Light"]
+    ))
+    # Parede frontal interna (+Z, normal apontando para -Z, recuada atrás do arco)
     inner_faces.extend(make_arched_wall_faces(
         verts, uvs, norms, wf["obj"], "Plaster", wf["s"],
-        ix0, ix1, iy0, iy1, iz1, door_center_x, normal_z=-1.0, tight_inner=True
+        ix0, ix1, iy0, iy1, iz1, arch_center_x, normal_z=-1.0, tight_inner=True
+    ))
+    # Colarinho interno fechando a junção entre iz1 (0.649) e o arco de pedra (0.6515)
+    inner_faces.extend(add_arched_jamb_collar(
+        verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"],
+        arch_center_x, iz1, 0.653, y_bottom=0.1240
+    ))
+    # Rebaixo de madeira por fora da folha da porta fechada (elimina frestas de luz/grama nas bordas)
+    inner_faces.extend(add_arched_door_rabbet(
+        verts, uvs, norms, wf["obj"], "Wood", wf["s"],
+        door_center_x, 0.8355
     ))
     # Parede traseira interna (-Z, normal +Z)
     inner_faces.append(add_quad(
@@ -311,23 +423,32 @@ def process_arched_building(src_name: str, open_name: str, door_name: str,
         verts, uvs, norms, wf["obj"], "Wood_Side", wf["s"], (0.0, -1.0, 0.0),
         [(ix0, iy1, iz1), (ix0, iy1, iz0), (ix1, iy1, iz0), (ix1, iy1, iz1)]
     ))
-    # Prolongamento e espelho interno da soleira de pedra exatamente na largura do vão (±0.176)
+    # Prolongamento e espelho interno da soleira de pedra na largura exata do vão (±0.1756)
     inner_faces.append(add_quad(
         verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"], (0.0, 1.0, 0.0),
         [
-            (door_center_x - 0.176, 0.119, 0.772),
-            (door_center_x + 0.176, 0.119, 0.772),
-            (door_center_x + 0.176, 0.119, iz1),
-            (door_center_x - 0.176, 0.119, iz1),
+            (arch_center_x - 0.1756, 0.1240, 0.773),
+            (arch_center_x + 0.1756, 0.1240, 0.773),
+            (arch_center_x + 0.1756, 0.1240, iz1),
+            (arch_center_x - 0.1756, 0.1240, iz1),
+        ],
+    ))
+    inner_faces.append(add_quad(
+        verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"], (0.0, 0.0, 1.0),
+        [
+            (arch_center_x - 0.1756, 0.1185, 0.773),
+            (arch_center_x + 0.1756, 0.1185, 0.773),
+            (arch_center_x + 0.1756, 0.1240, 0.773),
+            (arch_center_x - 0.1756, 0.1240, 0.773),
         ],
     ))
     inner_faces.append(add_quad(
         verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"], (0.0, 0.0, -1.0),
         [
-            (door_center_x + 0.176, 0.000, iz1),
-            (door_center_x - 0.176, 0.000, iz1),
-            (door_center_x - 0.176, 0.119, iz1),
-            (door_center_x + 0.176, 0.119, iz1),
+            (arch_center_x + 0.1756, y_floor, iz1),
+            (arch_center_x - 0.1756, y_floor, iz1),
+            (arch_center_x - 0.1756, 0.1240, iz1),
+            (arch_center_x + 0.1756, 0.1240, iz1),
         ],
     ))
 
@@ -406,22 +527,48 @@ def process_stable():
                  [(x_wall, y0, hz1), (x_wall, y0, z1), (x_wall, y1, z1), (x_wall, y1, hz1)]),
     ]
 
-    # Revestimento interno limpo da ala esquerda (dentro do batente X=[-3.460..-3.238])
-    ix0 = -3.260
+    # Revestimento interno limpo da ala esquerda. A parede -X fica recuada para
+    # dentro do batente (ix0 = -3.236 > -3.238 de root=3321), escondendo a borda
+    # cinza escura da moldura externa vista por dentro.
+    ix0 = -3.236
     ix1 = -0.800
     iz0 = -0.745
     iz1 = 0.390
     iy0 = 0.000
     iy1 = 0.760
-    ihz0, ihz1, ihy1 = -0.345, 0.006, 0.625
-    inner_faces = [
-        # Parede interna da porta (-X, normal +X), encostada no batente interno root=3321
+    y_floor = 0.020
+    ihz0, ihz1, ihy1 = -0.3451, 0.0060, 0.6252
+    inner_faces = []
+    # Piso interno rústico de madeira/terra batida em y = 0.02 local (sem z-fighting)
+    inner_faces.extend(add_plank_floor(
+        verts, uvs, norms, wf["obj"], wf["s"],
+        ix0, ix1, iz0, iz1, y_floor,
+        ["Wood", "Wood_Light", "Wood", "Wood_Light", "Wood",
+         "Wood_Light", "Wood", "Wood_Light", "Wood", "Wood_Light"]
+    ))
+    xr = -3.4185  # rebaixo de madeira logo por fora da folha da porta (-3.4168)
+    inner_faces.extend([
+        # Rebaixo do batente da porta do celeiro (veda a folga entre a folha e a moldura de pedra)
+        add_quad(verts, uvs, norms, wf["obj"], "Wood", wf["s"], (1.0, 0.0, 0.0),
+                 [(xr, 0.106, -0.322), (xr, 0.106, ihz0), (xr, ihy1, ihz0), (xr, ihy1, -0.322)]),
+        add_quad(verts, uvs, norms, wf["obj"], "Wood", wf["s"], (1.0, 0.0, 0.0),
+                 [(xr, 0.106, ihz1), (xr, 0.106, -0.017), (xr, ihy1, -0.017), (xr, ihy1, ihz1)]),
+        add_quad(verts, uvs, norms, wf["obj"], "Wood", wf["s"], (1.0, 0.0, 0.0),
+                 [(xr, 0.607, -0.017), (xr, 0.607, -0.322), (xr, ihy1, -0.322), (xr, ihy1, -0.017)]),
+        # Parede interna da porta (-X, normal +X), recuada atrás do batente root=3321
         add_quad(verts, uvs, norms, wf["obj"], "Beige", wf["s"], (1.0, 0.0, 0.0),
                  [(ix0, iy0, ihz0), (ix0, iy0, iz0), (ix0, iy1, iz0), (ix0, iy1, ihz0)]),
         add_quad(verts, uvs, norms, wf["obj"], "Beige", wf["s"], (1.0, 0.0, 0.0),
                  [(ix0, ihy1, ihz1), (ix0, ihy1, ihz0), (ix0, iy1, ihz0), (ix0, iy1, ihz1)]),
         add_quad(verts, uvs, norms, wf["obj"], "Beige", wf["s"], (1.0, 0.0, 0.0),
                  [(ix0, iy0, iz1), (ix0, iy0, ihz1), (ix0, iy1, ihz1), (ix0, iy1, iz1)]),
+        # Colarinho interno do batente (fecha x = -3.239 .. ix0 sem fresta)
+        add_quad(verts, uvs, norms, wf["obj"], "Stone_Dark", wf["s"], (0.0, 0.0, 1.0),
+                 [(ix0, ihy1, ihz0), (-3.239, ihy1, ihz0), (-3.239, 0.1129, ihz0), (ix0, 0.1129, ihz0)]),
+        add_quad(verts, uvs, norms, wf["obj"], "Stone_Dark", wf["s"], (0.0, 0.0, -1.0),
+                 [(-3.239, ihy1, ihz1), (ix0, ihy1, ihz1), (ix0, 0.1129, ihz1), (-3.239, 0.1129, ihz1)]),
+        add_quad(verts, uvs, norms, wf["obj"], "Stone_Dark", wf["s"], (0.0, -1.0, 0.0),
+                 [(-3.239, ihy1, ihz1), (-3.239, ihy1, ihz0), (ix0, ihy1, ihz0), (ix0, ihy1, ihz1)]),
         # Parede divisória interna (+X, normal -X)
         add_quad(verts, uvs, norms, wf["obj"], "Beige", wf["s"], (-1.0, 0.0, 0.0),
                  [(ix1, iy0, iz0), (ix1, iy0, iz1), (ix1, iy1, iz1), (ix1, iy1, iz0)]),
@@ -437,19 +584,26 @@ def process_stable():
         # Soleira interna de pedra na largura exata do vão (ihz0..ihz1)
         add_quad(verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"], (0.0, 1.0, 0.0),
                  [
-                     (-3.364, 0.108, ihz0),
-                     (-3.364, 0.108, ihz1),
-                     (ix0, 0.108, ihz1),
-                     (ix0, 0.108, ihz0),
+                     (-3.365, 0.1129, ihz0),
+                     (-3.365, 0.1129, ihz1),
+                     (ix0, 0.1129, ihz1),
+                     (ix0, 0.1129, ihz0),
+                 ]),
+        add_quad(verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"], (-1.0, 0.0, 0.0),
+                 [
+                     (-3.365, 0.1075, ihz1),
+                     (-3.365, 0.1075, ihz0),
+                     (-3.365, 0.1129, ihz0),
+                     (-3.365, 0.1129, ihz1),
                  ]),
         add_quad(verts, uvs, norms, wf["obj"], "Stone_Light", wf["s"], (1.0, 0.0, 0.0),
                  [
-                     (ix0, y0, ihz1),
-                     (ix0, y0, ihz0),
-                     (ix0, 0.108, ihz0),
-                     (ix0, 0.108, ihz1),
+                     (ix0, y_floor, ihz1),
+                     (ix0, y_floor, ihz0),
+                     (ix0, 0.1129, ihz0),
+                     (ix0, 0.1129, ihz1),
                  ]),
-    ]
+    ])
 
     open_faces = []
     for fi, f in enumerate(faces):
@@ -496,4 +650,5 @@ if __name__ == "__main__":
         building_pos=(30.0, 0.0, -36.0),
         building_rot_y=-30.0,
         scale=3.0,
+        arch_center_x=0.00586,
     )

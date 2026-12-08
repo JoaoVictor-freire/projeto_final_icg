@@ -98,7 +98,7 @@ CatmullRomSpline createTourPath() {
 }
 
 // Envia para os shaders de iluminação tudo o que é igual para todos os objetos
-// no quadro: câmera, sol, sombra, lanterna e neblina.
+// no quadro: câmera, sol, sombra, lanterna, luzes pontuais e neblina.
 struct FrameLighting {
     glm::mat4 view;
     glm::mat4 projection;
@@ -108,9 +108,22 @@ struct FrameLighting {
     SunLighting sun;
     bool shadowsOn;
     bool spotlightOn;
+    const std::vector<glm::vec3>* pointLights = nullptr;
 };
 
 void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
+    static constexpr const char* kPointPosUniforms[config::kMaxPointLights] = {
+        "uPointLightPositions[0]",
+        "uPointLightPositions[1]",
+        "uPointLightPositions[2]",
+        "uPointLightPositions[3]",
+    };
+    static constexpr const char* kPointColUniforms[config::kMaxPointLights] = {
+        "uPointLightColors[0]",
+        "uPointLightColors[1]",
+        "uPointLightColors[2]",
+        "uPointLightColors[3]",
+    };
     shader.use();
     shader.setMat4("uView", frame.view);
     shader.setMat4("uProjection", frame.projection);
@@ -138,6 +151,17 @@ void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
     shader.setVec3("uSpotColor", config::kSpotColor);
     shader.setFloat("uSpotCutOff", std::cos(glm::radians(config::kSpotInnerAngle)));
     shader.setFloat("uSpotOuterCutOff", std::cos(glm::radians(config::kSpotOuterAngle)));
+
+    // Luzes pontuais internas (lampiões da Casa, Celeiro e Moinho)
+    int pointCount = frame.pointLights
+                         ? std::min(static_cast<int>(frame.pointLights->size()),
+                                    config::kMaxPointLights)
+                         : 0;
+    shader.setInt("uPointLightCount", pointCount);
+    for (int i = 0; i < pointCount; i++) {
+        shader.setVec3(kPointPosUniforms[i], (*frame.pointLights)[static_cast<std::size_t>(i)]);
+        shader.setVec3(kPointColUniforms[i], config::kPointLightColor);
+    }
 
     shader.setVec3("uFogColor", frame.sun.fogColor);
     shader.setFloat("uFogStart", config::kFogStart);
@@ -376,6 +400,7 @@ int main(int argc, char** argv) {
             FrameLighting frame;
             frame.sun = computeSunLighting(sunElevation);
             frame.spotlightOn = spotlightOn;
+            frame.pointLights = &scene.pointLightPositions();
             frame.projection = camera.projectionMatrix(window.aspectRatio());
 
             if (tourActive) {

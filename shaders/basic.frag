@@ -33,6 +33,12 @@ uniform vec3 uSpotColor;
 uniform float uSpotCutOff;       // cos do ângulo interno: luz cheia dentro dele
 uniform float uSpotOuterCutOff;  // cos do ângulo externo: nenhuma luz fora dele
 
+// Luzes pontuais internas dos lampiões (Aula 09: point lights)
+const int MAX_POINT_LIGHTS = 4;
+uniform int uPointLightCount = 0;
+uniform vec3 uPointLightPositions[MAX_POINT_LIGHTS];
+uniform vec3 uPointLightColors[MAX_POINT_LIGHTS];
+
 // Neblina linear (Aula 11)
 uniform vec3 uFogColor;
 uniform float uFogStart;
@@ -130,14 +136,32 @@ void main() {
         spot = uSpotColor * (albedo * spotDiffuse + spotSpecular) * cone * attenuation;
     }
 
-    vec3 color = albedo * ambient + sun + spot;
+    // 8. Luzes pontuais (lampiões internos): mesma equação Blinn-Phong da
+    //    lanterna, sem cone e com atenuação quadrática localizada (~6-8 m).
+    vec3 pointLights = vec3(0.0);
+    int pointCount = clamp(uPointLightCount, 0, MAX_POINT_LIGHTS);
+    for (int i = 0; i < pointCount; i++) {
+        vec3 toPoint = uPointLightPositions[i] - vWorldPosition;
+        float distance = length(toPoint);
+        vec3 toLight = toPoint / max(distance, 1e-4);
+        float attenuation = 1.0 / (1.0 + 0.28 * distance + 0.32 * distance * distance);
+        float pointDiffuse = max(dot(normal, toLight), 0.0);
+        float pointSpecular = 0.0;
+        if (pointDiffuse > 0.0) {
+            vec3 pointHalfway = normalize(toLight + toCamera);
+            pointSpecular = pow(max(dot(normal, pointHalfway), 0.0), uShininess) * uSpecularStrength;
+        }
+        pointLights += uPointLightColors[i] * (albedo * pointDiffuse + pointSpecular) * attenuation;
+    }
 
-    // 8. Neblina: mistura com a cor da neblina conforme a distância da
+    vec3 color = albedo * ambient + sun + spot + pointLights;
+
+    // 9. Neblina: mistura com a cor da neblina conforme a distância da
     //    câmera. Feita em valores lineares, antes da correção de gama.
     float fog = smoothstep(uFogStart, uFogEnd, length(uCameraPosition - vWorldPosition));
     color = mix(color, uFogColor, fog);
 
-    // 9. Correção de gama: as contas acima são lineares, mas o monitor
-    //    espera valores em sRGB (aproximadamente potência 1/2.2).
+    // 10. Correção de gama: as contas acima são lineares, mas o monitor
+    //     espera valores em sRGB (aproximadamente potência 1/2.2).
     FragColor = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
 }

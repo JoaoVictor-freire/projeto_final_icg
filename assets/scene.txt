@@ -33,6 +33,28 @@ objeto   models/village/Hay.obj          5.5    0  -19.8   75    5
 objeto   models/village/Barrel.obj      -1.5    0  -21      0    4
 objeto   models/village/Barrel.obj      -0.7    0  -21.3   30    4
 
+# --- Interiores das construções (piso em y = 0.06, corredores livres) ------
+# Casa (House_1_Open em -6, 0, -26)
+objeto   models/interior/Bed.obj        -7.32    0.06  -26.98    0    1
+objeto   models/interior/Table.obj      -4.60    0.06  -26.25    0    1
+objeto   models/interior/Chair.obj      -4.62    0.06  -27.18    8    1
+objeto   models/interior/Rug.obj        -5.95    0.06  -25.95    0    1
+objeto   models/interior/Lantern.obj    -6.00    2.55  -26.00    0    1
+# Celeiro (Stable_Open, ala esquerda acessível)
+objeto   models/interior/Trough.obj      4.10    0.06  -29.84    0    1
+objeto   models/village/Hay.obj          6.85    0.06  -29.68   15    5
+objeto   models/village/Hay.obj          6.10    0.06  -29.76   55    4.5
+objeto   models/village/Barrel.obj       6.90    0.06  -27.32    0    4
+objeto   models/village/Barrel.obj       6.18    0.06  -27.28   35    4
+objeto   models/interior/Lantern.obj     3.95    2.28  -28.53    0    1
+# Moinho (Mill_Open em 30, 0, -36, rotY = -30)
+objeto   models/interior/Millstone.obj  30.0737  0.06  -37.2276 -30   1
+objeto   models/interior/GrainSack.obj  31.9807  0.06  -36.5307 -15   1.1
+objeto   models/interior/GrainSack.obj  31.7217  0.06  -36.0221 -45   1
+objeto   models/interior/GrainSack.obj  31.6433  0.06  -36.8064  20   0.95
+objeto   models/village/Barrel.obj      28.6193  0.06  -36.5085 -30   4
+objeto   models/interior/Lantern.obj    30.00    2.55  -36.00   -30   1
+
 # --- Curral: cercas de 2.37 de comprimento (x de -29.5 a -10.5, z de -20.2 a -6)
 # fundo (z = -20.2)
 objeto   models/village/Fence.obj      -28.30   0  -20.2    0    3

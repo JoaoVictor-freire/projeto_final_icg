@@ -105,6 +105,11 @@ inline const glm::vec3 kSpotColor(1.6f, 1.5f, 1.25f);
 constexpr float kSpotInnerAngle = 14.0f;
 constexpr float kSpotOuterAngle = 22.0f;
 
+// Luzes pontuais internas dos lampiões (Casa, Celeiro e Moinho)
+constexpr int kMaxPointLights = 4;
+inline const glm::vec3 kPointLightColor(1.2f, 0.85f, 0.45f);
+constexpr float kLanternLightOffsetY = -0.54f;  // distância abaixo do ponto de fixação no teto
+
 // Passeio de câmera pela curva Catmull-Rom (C)
 constexpr float kTourLapSeconds = 32.0f;  // uma volta completa
 inline const glm::vec3 kTourLookAt(-4.0f, 2.0f, -16.0f);  // centro da fazenda

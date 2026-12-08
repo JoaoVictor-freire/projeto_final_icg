@@ -53,6 +53,7 @@ public:
 
     const std::vector<std::unique_ptr<Animal>>& animals() const { return animals_; }
     const std::vector<std::unique_ptr<Door>>& doors() const { return doors_; }
+    const std::vector<glm::vec3>& pointLightPositions() const { return pointLightPositions_; }
 
 private:
     // Lote de objetos estáticos que compartilham o mesmo Model, com um único VBO
@@ -85,6 +86,7 @@ private:
     std::vector<InstancedBatch> instancedBatches_;  // objetos agrupados por modelo na GPU
     std::vector<std::unique_ptr<Door>> doors_;      // portas articuladas (tipo "porta")
     std::vector<std::unique_ptr<Animal>> animals_;
+    std::vector<glm::vec3> pointLightPositions_;    // luzes pontuais dos lampiões internos
     // Modelos já carregados, pelo caminho escrito no scene.txt.
     std::map<std::string, std::shared_ptr<const Model>> models_;
     std::map<std::string, std::shared_ptr<const SkinnedModel>> skinnedModels_;
