@@ -16,7 +16,7 @@ O projeto implementa as 9 etapas do plano original ([IMPLEMENTACAO.md](IMPLEMENT
 | --- | --- |
 | João Victor Freire | Base do projeto e etapas 1 a 7: build, janela, câmera, carregamento de modelos, cena por arquivo, céu, iluminação, colisão, interação e áudio; escolha e preparação dos assets |
 | Ralf Ferreira | Etapas 8 e 9 (passeio e animação esquelética) e extras gráficos: sombras, ciclo solar, lanterna, neblina, curva Catmull-Rom, wireframe e otimizações de renderização |
-| Vinicius Ferreira | Portas articuladas, interiores das construções (versões abertas, mobília e colisão oca) e luzes pontuais dos lampiões |
+| Vinicius Fernandes | Portas articuladas, interiores das construções (versões abertas, mobília e colisão oca) e luzes pontuais dos lampiões |
 
 O detalhamento está em [O que cada integrante fez](#o-que-cada-integrante-fez) e em [Dificuldades e soluções](#dificuldades-e-soluções).
 
@@ -168,7 +168,7 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 - **Desempenho:** desenho instanciado (instancing) dos objetos repetidos, cache das localizações de uniforms e colisão estática calculada uma única vez.
 - **Sons e documentação:** sons de cavalo e lhama, opção `--screenshot`, capturas da cena e tabela de conceitos por aula.
 
-### Vinicius Ferreira: portas, interiores e luzes pontuais
+### Vinicius Fernandes: portas, interiores e luzes pontuais
 
 - **Construções abertas:** script `tools/generate_open_buildings.py`, que cria as versões `*_Open.obj` da Casa, do Celeiro e do Moinho (sem a folha da porta, com o vão recortado, piso e revestimento interno) e as portas separadas `*_Door.obj`.
 - **Portas articuladas:** classe `Door`, que gira a porta em torno da dobradiça com animação suave e som, e pode ser aberta de fora e de dentro com E.
