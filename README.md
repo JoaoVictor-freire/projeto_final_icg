@@ -8,6 +8,23 @@ Fazenda 3D low poly em C++17 e OpenGL 3.3 Core, percorrida com WASD e mouse, ond
 | --- | --- |
 | ![Curral com animais animados](docs/fazenda-curral.jpg) | ![Cena noturna com lanterna Spotlight](docs/fazenda-noite-lanterna.jpg) |
 
+## Vídeo de demonstração
+
+[![Vídeo de demonstração da fazenda (clique para abrir)](docs/fazenda-video-capa.jpg)](docs/fazenda-video.mp4)
+
+O vídeo ([docs/fazenda-video.mp4](docs/fazenda-video.mp4), 1 min 22 s, 1280 × 720, com som) foi gravado direto do programa e mostra, em ordem:
+
+| Tempo | O que aparece |
+| --- | --- |
+| 0:00 | Voo pela curva Catmull-Rom sobre as plantações, o curral, a casa, o celeiro e o moinho |
+| 0:14 | Descida até o curral e entrada pela porteira, com os animais passeando (etapas 8 e 9) |
+| 0:22 | Interação (E) com uma vaca e um porco: viram para a câmera, pulam (clipe Jump) e fazem o som |
+| 0:35 | Caminhada até a casa; a porta abre girando na dobradiça, com som |
+| 0:44 | Interior da casa: cama, tapete, mesa, cadeira e lampião com luz pontual |
+| 0:53 | Saída da casa e pôr do sol: a luz fica laranja, as sombras se alongam e o céu escurece até a noite |
+| 1:08 | Noite com a lanterna (Spotlight) iluminando os animais do curral |
+| 1:16 | Chegada à casa, com o interior iluminado pelo lampião |
+
 O projeto implementa as 9 etapas do plano original ([IMPLEMENTACAO.md](IMPLEMENTACAO.md)), incluindo a 9, que era opcional. Também tem recursos extras de Computação Gráfica: portas articuladas com interiores mobiliados e iluminados por Point Lights, sombras com Shadow Mapping e PCF, ciclo solar, lanterna Spotlight, neblina linear, passeio de câmera por curva Catmull-Rom e modo wireframe.
 
 ## Equipe
