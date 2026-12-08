@@ -101,25 +101,3 @@ Implementar na ordem; cada etapa deve compilar e rodar antes da próxima.
 | 9 (opcional) | Animação esquelética | Idle e Walk tocam conforme o estado |
 
 Para a etapa 9, seguir o [tutorial do LearnOpenGL](https://learnopengl.com/Guest-Articles/2020/Skeletal-Animation) e conferir antes quais animações os arquivos realmente trazem.
-
-## Instruções para o Claude Code
-
-Exporte este documento em Markdown, salve como `IMPLEMENTACAO.md` na pasta do projeto e envie o prompt abaixo.
-
-```text
-Leia IMPLEMENTACAO.md e implemente o projeto.
-
-Regras:
-1. Antes de codar, verifique compilador, CMake, Python (usado para gerar o GLAD)
-   e suporte a OpenGL 3.3. Informe o que faltar.
-2. Faça uma etapa por vez, na ordem do documento. Compile, rode quando possível,
-   diga como testar e espere minha confirmação antes da próxima.
-3. Fixe as versões das dependências no CMake.
-4. Não invente arquivos de assets: liste o que devo baixar e onde colocar.
-   Até lá, use cubos como substitutos.
-5. Código simples e comentado em português, para a equipe conseguir explicar.
-6. Mantenha README.md (como compilar e controles) e CREDITS.md atualizados.
-7. Se uma premissa do documento não funcionar, explique e proponha alternativa.
-
-Comece pela etapa 1.
-```

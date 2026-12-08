@@ -16,7 +16,7 @@ O projeto implementa as 9 etapas do plano original ([IMPLEMENTACAO.md](IMPLEMENT
 | --- | --- |
 | João Victor Freire | Base do projeto e etapas 1 a 7: build, janela, câmera, carregamento de modelos, cena por arquivo, céu, iluminação, colisão, interação e áudio; escolha e preparação dos assets |
 | Ralf Ferreira | Etapas 8 e 9 (passeio e animação esquelética) e extras gráficos: sombras, ciclo solar, lanterna, neblina, curva Catmull-Rom, wireframe e otimizações de renderização |
-| Vini | Portas articuladas, interiores das construções (versões abertas, mobília e colisão oca) e luzes pontuais dos lampiões |
+| Vinicius Ferreira | Portas articuladas, interiores das construções (versões abertas, mobília e colisão oca) e luzes pontuais dos lampiões |
 
 O detalhamento está em [O que cada integrante fez](#o-que-cada-integrante-fez) e em [Dificuldades e soluções](#dificuldades-e-soluções).
 
@@ -144,7 +144,7 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 | 8 | Passeio autônomo: parado de 2 a 5 s (sorteado), depois anda a 1 unidade/s até um ponto sorteado num círculo de raio 3 em volta da posição inicial; a reação tem prioridade sobre o passeio; animais não se sobrepõem | Ralf | `src/scene/Wander`, `Animal`, `src/Config.h` |
 | 9 | Animação esquelética com skinning na GPU: ossos, pesos (até 4 por vértice) e clipes lidos do FBX sem `PreTransformVertices`; quadros-chave interpolados (linear e slerp); cada animal tem o seu `Animator`; Idle parado, Walk andando (Idle para quem não tem Walk) e Jump uma vez na reação | Ralf | `src/anim/`, `src/render/SkinnedMesh`, `SkinnedModel`, `shaders/skinned.vert` |
 | Extra | Sombras (Shadow Mapping + PCF 3×3), ciclo solar, lanterna Spotlight, neblina linear, passeio de câmera por curva Catmull-Rom, wireframe, desenho instanciado e opção `--screenshot` | Ralf | `src/render/ShadowMap`, `src/scene/DayCycle`, `Spline`, `shaders/shadow*`, `shaders/instanced.vert` |
-| Extra | Portas articuladas na dobradiça, construções abertas com interior, mobília, colisão oca e Point Lights nos lampiões | Vini | `src/scene/Door`, `BuildingCollision.h`, `tools/`, `assets/models/interior/` |
+| Extra | Portas articuladas na dobradiça, construções abertas com interior, mobília, colisão oca e Point Lights nos lampiões | Vinicius | `src/scene/Door`, `BuildingCollision.h`, `tools/`, `assets/models/interior/` |
 | Extra | Opções `--scene` e `--camera`, testes automáticos (`ctest`) e correção de gama | João Victor | `src/main.cpp`, `tests/` |
 
 ## O que cada integrante fez
@@ -168,7 +168,7 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 - **Desempenho:** desenho instanciado (instancing) dos objetos repetidos, cache das localizações de uniforms e colisão estática calculada uma única vez.
 - **Sons e documentação:** sons de cavalo e lhama, opção `--screenshot`, capturas da cena e tabela de conceitos por aula.
 
-### Vini: portas, interiores e luzes pontuais
+### Vinicius Ferreira: portas, interiores e luzes pontuais
 
 - **Construções abertas:** script `tools/generate_open_buildings.py`, que cria as versões `*_Open.obj` da Casa, do Celeiro e do Moinho (sem a folha da porta, com o vão recortado, piso e revestimento interno) e as portas separadas `*_Door.obj`.
 - **Portas articuladas:** classe `Door`, que gira a porta em torno da dobradiça com animação suave e som, e pode ser aberta de fora e de dentro com E.
@@ -205,7 +205,7 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 | Shadow acne (faixas escuras nas superfícies iluminadas) e bordas serrilhadas na sombra | Bias proporcional à inclinação entre a normal e o sol (`max(0.0025 * (1 - dot(N, L)), 0.0005)`), `GL_CLAMP_TO_BORDER` com borda 1,0 e filtragem PCF 3×3 |
 | Com as sombras, a cena passou a ser desenhada duas vezes por quadro (passo de profundidade e passo normal), com mais de 100 objetos | Desenho instanciado dos objetos repetidos (cercas, milho, abóboras etc.), cache das localizações de uniforms e colisão estática calculada uma única vez |
 
-### Portas e interiores (Vini)
+### Portas e interiores (Vinicius)
 
 | Dificuldade | Solução |
 | --- | --- |
