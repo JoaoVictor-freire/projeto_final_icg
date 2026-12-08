@@ -13,8 +13,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <limits>
+#include <map>
 #include <random>
+#include <sstream>
 #include <string>
 
 #include "anim/Animation.h"
@@ -22,6 +25,7 @@
 #include "anim/Bone.h"
 #include "Config.h"
 #include "core/Paths.h"
+#include "scene/BuildingCollision.h"
 #include "scene/Collision.h"
 #include "scene/DayCycle.h"
 #include "scene/Interaction.h"
@@ -707,6 +711,214 @@ void testDayCycle() {
     }
 }
 
+glm::vec2 rotateAndTranslateXZ(const glm::vec2& localScaled, const glm::vec2& pos, float rotYDeg) {
+    float a = glm::radians(rotYDeg);
+    float c = std::cos(a);
+    float s = std::sin(a);
+    return glm::vec2(pos.x + c * localScaled.x + s * localScaled.y,
+                     pos.y - s * localScaled.x + c * localScaled.y);
+}
+
+std::vector<Circle> buildWorldWallCircles(const std::string& modelPath, const glm::vec2& pos,
+                                          float rotYDeg, float scale) {
+    std::vector<Circle> out;
+    for (const LocalBoxXZ& box : openBuildingCollisionBoxes(modelPath)) {
+        for (const Circle& c :
+             circlesForRectangle(box.min * scale, box.max * scale, config::kWallCollisionRadius)) {
+            out.push_back({rotateAndTranslateXZ(c.center, pos, rotYDeg), c.radius});
+        }
+    }
+    return out;
+}
+
+void testOpenBuildingsAndDoors() {
+    // 1. House_1_Open em (-6, -26), rotY = 0, escala = 3:
+    //    Com porta aberta, a câmera entra pela porta frontal (+Z -> -Z) até o centro (-6, -26),
+    //    mas não atravessa a parede do fundo nem um animal consegue passar pelo vão.
+    std::vector<Circle> houseWalls =
+        buildWorldWallCircles("models/village/House_1_Open.obj", glm::vec2(-6.0f, -26.0f), 0.0f, 3.0f);
+    CHECK(!houseWalls.empty());
+
+    glm::vec2 cam(-6.0f, -22.0f);
+    for (int step = 0; step < 45; step++) {
+        cam.y -= 0.1f;
+        cam = pushOutOfCircles(cam, config::kCameraRadius, houseWalls);
+    }
+    CHECK(cam.y < -25.5f);  // entrou no meio da casa
+
+    // Continua andando para o fundo (-Z): para na parede traseira interna (z ≈ -27.995 + 0.30).
+    for (int step = 0; step < 50; step++) {
+        cam.y -= 0.1f;
+        cam = pushOutOfCircles(cam, config::kCameraRadius, houseWalls);
+    }
+    CHECK(cam.y > -27.8f);
+
+    // Com a porta fechada, os círculos da folha bloqueiam a entrada.
+    std::vector<Circle> houseClosed = houseWalls;
+    for (const Circle& c : circlesForRectangle(glm::vec2(-0.02f, -0.02f), glm::vec2(0.92f, 0.09f),
+                                               config::kWallCollisionRadius)) {
+        houseClosed.push_back({rotateAndTranslateXZ(c.center, glm::vec2(-6.45f, -23.5205f), 0.0f),
+                               c.radius});
+    }
+    glm::vec2 blockedCam(-6.0f, -22.0f);
+    for (int step = 0; step < 40; step++) {
+        blockedCam.y -= 0.1f;
+        blockedCam = pushOutOfCircles(blockedCam, config::kCameraRadius, houseClosed);
+    }
+    CHECK(blockedCam.y > -23.4f);
+
+    // Animal (raio 0.85) não passa pelo vão da porta mesmo com ela aberta.
+    glm::vec2 animalPos(-6.0f, -22.0f);
+    for (int step = 0; step < 40; step++) {
+        animalPos.y -= 0.1f;
+        animalPos = pushOutOfCircles(animalPos, config::kAnimalSeparationRadius, houseWalls);
+    }
+    CHECK(animalPos.y > -23.5f);
+
+    // 2. Stable_Open em (10, -28), rotY = 0, escala = 3: entra pela porta lateral (-X -> +X).
+    std::vector<Circle> stableWalls =
+        buildWorldWallCircles("models/village/Stable_Open.obj", glm::vec2(10.0f, -28.0f), 0.0f, 3.0f);
+    glm::vec2 camStable(-1.8f, -28.51f);
+    for (int step = 0; step < 45; step++) {
+        camStable.x += 0.1f;
+        camStable = pushOutOfCircles(camStable, config::kCameraRadius, stableWalls);
+    }
+    CHECK(camStable.x > 1.5f);  // entrou na ala esquerda do celeiro
+
+    // 3. Mill_Open em (30, -36), rotY = -30°, escala = 3: entra na direção rotacionada da porta.
+    std::vector<Circle> millWalls =
+        buildWorldWallCircles("models/village/Mill_Open.obj", glm::vec2(30.0f, -36.0f), -30.0f, 3.0f);
+    glm::vec2 millInward = glm::normalize(rotateAndTranslateXZ(glm::vec2(0.017f, 0.0f),
+                                                               glm::vec2(30.0f, -36.0f), -30.0f) -
+                                          rotateAndTranslateXZ(glm::vec2(0.017f, 3.8f),
+                                                               glm::vec2(30.0f, -36.0f), -30.0f));
+    glm::vec2 camMill =
+        rotateAndTranslateXZ(glm::vec2(0.017f, 3.8f), glm::vec2(30.0f, -36.0f), -30.0f);
+    for (int step = 0; step < 40; step++) {
+        camMill += millInward * 0.1f;
+        camMill = pushOutOfCircles(camMill, config::kCameraRadius, millWalls);
+    }
+    CHECK(glm::length(camMill - glm::vec2(30.0f, -36.0f)) < 1.0f);  // chegou ao centro do moinho
+}
+
+void testInteriorPropsSceneAndDoorSound() {
+    // 1. Som da porta existe e tem cabeçalho RIFF/WAVE válido.
+    std::ifstream wavFile(projectPath(config::kDoorSound), std::ios::binary);
+    CHECK(wavFile.good());
+    char header[12] = {};
+    wavFile.read(header, sizeof(header));
+    CHECK(wavFile.gcount() == 12);
+    CHECK(std::string(header, 4) == "RIFF" && std::string(header + 8, 4) == "WAVE");
+
+    // 2. Carrega todos os objetos estáticos do assets/scene.txt com o Assimp (sem OpenGL),
+    //    confere os modelos de interior, a contagem de lampiões e a caminhada livre
+    //    da porta até o centro da Casa, do Celeiro e do Moinho com toda a mobília presente.
+    std::ifstream sceneFile(projectPath(config::kSceneFile));
+    CHECK(sceneFile.good());
+
+    struct Bounds {
+        glm::vec3 min;
+        glm::vec3 max;
+    };
+    std::map<std::string, Bounds> boundsCache;
+    std::vector<Circle> allStaticObstacles;
+    int lanternLights = 0;
+
+    std::string line;
+    while (std::getline(sceneFile, line)) {
+        line = line.substr(0, line.find('#'));
+        std::istringstream fields(line);
+        std::string type, modelRel;
+        float x = 0.0f, y = 0.0f, z = 0.0f, rotY = 0.0f, scale = 1.0f;
+        if (!(fields >> type >> modelRel >> x >> y >> z >> rotY >> scale)) {
+            continue;
+        }
+        if (type != "objeto") {
+            continue;
+        }
+
+        auto it = boundsCache.find(modelRel);
+        if (it == boundsCache.end()) {
+            Assimp::Importer importer;
+            std::string fullPath = projectPath(std::string(config::kAssetsDir) + "/" + modelRel);
+            const aiScene* ai = importer.ReadFile(
+                fullPath, aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
+                              aiProcess_PreTransformVertices);
+            CHECK(ai != nullptr && ai->mNumMeshes > 0);
+            if (!ai || ai->mNumMeshes == 0) {
+                continue;
+            }
+            Bounds b;
+            staticBounds(ai, b.min, b.max);
+            it = boundsCache.emplace(modelRel, b).first;
+        }
+
+        if (pathEndsWith(modelRel, "Lantern.obj") && lanternLights < config::kMaxPointLights) {
+            lanternLights++;
+        }
+
+        std::vector<LocalBoxXZ> wallBoxes = openBuildingCollisionBoxes(modelRel);
+        if (!wallBoxes.empty()) {
+            for (const LocalBoxXZ& box : wallBoxes) {
+                for (const Circle& c : circlesForRectangle(box.min * scale, box.max * scale,
+                                                           config::kWallCollisionRadius)) {
+                    allStaticObstacles.push_back(
+                        {rotateAndTranslateXZ(c.center, glm::vec2(x, z), rotY), c.radius});
+                }
+            }
+        } else {
+            glm::vec3 bMin = it->second.min * scale;
+            glm::vec3 bMax = it->second.max * scale;
+            if (bMax.y - bMin.y >= config::kStepOverHeight) {
+                for (const Circle& c : circlesForRectangle(glm::vec2(bMin.x, bMin.z),
+                                                           glm::vec2(bMax.x, bMax.z),
+                                                           config::kMinCollisionRadius)) {
+                    allStaticObstacles.push_back(
+                        {rotateAndTranslateXZ(c.center, glm::vec2(x, z), rotY), c.radius});
+                }
+            }
+        }
+    }
+
+    // 3 lampiões internos (Casa, Celeiro e Moinho) dentro de MAX_POINT_LIGHTS = 4.
+    CHECK(lanternLights == 3);
+    // Tapete e lampião não devem gerar colisão no chão (< kStepOverHeight).
+    CHECK(boundsCache.count("models/interior/Rug.obj") == 1);
+    CHECK(boundsCache["models/interior/Rug.obj"].max.y -
+              boundsCache["models/interior/Rug.obj"].min.y <
+          config::kStepOverHeight);
+    CHECK(boundsCache["models/interior/Lantern.obj"].max.y -
+              boundsCache["models/interior/Lantern.obj"].min.y <
+          config::kStepOverHeight);
+
+    // Corredor livre na Casa mobiliada: da entrada (-6, -22) até o centro (-6, -26).
+    glm::vec2 camHouse(-6.0f, -22.0f);
+    for (int step = 0; step < 42; step++) {
+        camHouse.y -= 0.1f;
+        camHouse = pushOutOfCircles(camHouse, config::kCameraRadius, allStaticObstacles);
+    }
+    CHECK(glm::length(camHouse - glm::vec2(-6.0f, -26.0f)) < 0.35f);
+
+    // Corredor livre no Celeiro mobiliado: da porta (-1.5, -28.51) até o centro (3.95, -28.51).
+    glm::vec2 camStable(-1.5f, -28.51f);
+    for (int step = 0; step < 55; step++) {
+        camStable.x += 0.1f;
+        camStable = pushOutOfCircles(camStable, config::kCameraRadius, allStaticObstacles);
+    }
+    CHECK(camStable.x > 3.5f && std::fabs(camStable.y - (-28.51f)) < 0.25f);
+
+    // Corredor livre no Moinho mobiliado: da entrada rotacionada até o centro (30, -36).
+    glm::vec2 millEntry =
+        rotateAndTranslateXZ(glm::vec2(0.017f, 3.6f), glm::vec2(30.0f, -36.0f), -30.0f);
+    glm::vec2 millDir = glm::normalize(glm::vec2(30.0f, -36.0f) - millEntry);
+    glm::vec2 camMill = millEntry;
+    for (int step = 0; step < 36; step++) {
+        camMill += millDir * 0.1f;
+        camMill = pushOutOfCircles(camMill, config::kCameraRadius, allStaticObstacles);
+    }
+    CHECK(glm::length(camMill - glm::vec2(30.0f, -36.0f)) < 0.45f);
+}
+
 }  // namespace
 
 int main() {
@@ -728,6 +940,8 @@ int main() {
     testAnimatorCrossfade();
     testSeparatePositions();
     testDayCycle();
+    testOpenBuildingsAndDoors();
+    testInteriorPropsSceneAndDoorSound();
 
     if (failures > 0) {
         std::printf("%d verificações falharam.\n", failures);

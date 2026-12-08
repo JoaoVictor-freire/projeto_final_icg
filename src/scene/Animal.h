@@ -48,6 +48,8 @@ public:
         position_.x = positionXZ.x;
         position_.z = positionXZ.y;
     }
+    // Interrompe a caminhada atual caso o animal esbarre em uma parede ou obstáculo.
+    void stopWalkingIfBlocked();
 
 private:
     void startWandering();

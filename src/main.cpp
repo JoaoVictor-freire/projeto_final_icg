@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -97,7 +98,7 @@ CatmullRomSpline createTourPath() {
 }
 
 // Envia para os shaders de iluminação tudo o que é igual para todos os objetos
-// no quadro: câmera, sol, sombra, lanterna e neblina.
+// no quadro: câmera, sol, sombra, lanterna, luzes pontuais e neblina.
 struct FrameLighting {
     glm::mat4 view;
     glm::mat4 projection;
@@ -107,9 +108,22 @@ struct FrameLighting {
     SunLighting sun;
     bool shadowsOn;
     bool spotlightOn;
+    const std::vector<glm::vec3>* pointLights = nullptr;
 };
 
 void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
+    static constexpr const char* kPointPosUniforms[config::kMaxPointLights] = {
+        "uPointLightPositions[0]",
+        "uPointLightPositions[1]",
+        "uPointLightPositions[2]",
+        "uPointLightPositions[3]",
+    };
+    static constexpr const char* kPointColUniforms[config::kMaxPointLights] = {
+        "uPointLightColors[0]",
+        "uPointLightColors[1]",
+        "uPointLightColors[2]",
+        "uPointLightColors[3]",
+    };
     shader.use();
     shader.setMat4("uView", frame.view);
     shader.setMat4("uProjection", frame.projection);
@@ -137,6 +151,17 @@ void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
     shader.setVec3("uSpotColor", config::kSpotColor);
     shader.setFloat("uSpotCutOff", std::cos(glm::radians(config::kSpotInnerAngle)));
     shader.setFloat("uSpotOuterCutOff", std::cos(glm::radians(config::kSpotOuterAngle)));
+
+    // Luzes pontuais internas (lampiões da Casa, Celeiro e Moinho)
+    int pointCount = frame.pointLights
+                         ? std::min(static_cast<int>(frame.pointLights->size()),
+                                    config::kMaxPointLights)
+                         : 0;
+    shader.setInt("uPointLightCount", pointCount);
+    for (int i = 0; i < pointCount; i++) {
+        shader.setVec3(kPointPosUniforms[i], (*frame.pointLights)[static_cast<std::size_t>(i)]);
+        shader.setVec3(kPointColUniforms[i], config::kPointLightColor);
+    }
 
     shader.setVec3("uFogColor", frame.sun.fogColor);
     shader.setFloat("uFogStart", config::kFogStart);
@@ -200,7 +225,7 @@ bool saveFramebufferPng(const std::string& path, int width, int height) {
 }
 
 std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wireframe,
-                             const Animal* target) {
+                             const std::string& interactionPrompt) {
     std::string title = std::string(config::kWindowTitle) + " | " + std::to_string(fps) + " FPS";
     if (tourActive) {
         title += " [Tour]";
@@ -211,8 +236,8 @@ std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wi
     if (wireframe) {
         title += " [Wireframe]";
     }
-    if (target && target->state() != AnimalState::Reacting) {
-        title += " | E: interagir com " + target->name();
+    if (!interactionPrompt.empty()) {
+        title += " | " + interactionPrompt;
     }
     return title;
 }
@@ -310,10 +335,15 @@ int main(int argc, char** argv) {
         Scene scene;
         scene.load(options.sceneFile);
 
-        // Carrega o som de cada animal uma vez, antes de começar.
+        // Carrega o som de cada animal (e o som opcional de porta, se existir) uma única vez.
         AudioSystem audio;
         for (const auto& animal : scene.animals()) {
             audio.load(animal->soundPath());
+        }
+        for (const auto& door : scene.doors()) {
+            if (std::ifstream(door->soundPath()).good()) {
+                audio.load(door->soundPath());
+            }
         }
 
         Skybox skybox(projectPath(config::kSkyTexture));
@@ -370,6 +400,7 @@ int main(int argc, char** argv) {
             FrameLighting frame;
             frame.sun = computeSunLighting(sunElevation);
             frame.spotlightOn = spotlightOn;
+            frame.pointLights = &scene.pointLightPositions();
             frame.projection = camera.projectionMatrix(window.aspectRatio());
 
             if (tourActive) {
@@ -387,18 +418,24 @@ int main(int argc, char** argv) {
             }
             scene.update(deltaTime);
 
-            // Interação: E perto de um animal na mira faz ele reagir e tocar o som.
-            Animal* target = nullptr;
+            // Interação: E perto de um animal ou porta na mira dispara a reação ou abre/fecha.
+            InteractionTarget target;
             if (!tourActive) {
                 target = scene.findInteractionTarget(camera.position(), camera.front());
             }
-            if (target && input.wasKeyPressed(GLFW_KEY_E) && target->interact(camera.position())) {
-                audio.play(target->soundPath());
+            if (input.wasKeyPressed(GLFW_KEY_E)) {
+                if (target.animal && target.animal->interact(camera.position())) {
+                    audio.play(target.animal->soundPath());
+                    target.prompt.clear();
+                } else if (target.door && target.door->toggle()) {
+                    audio.play(target.door->soundPath());
+                    target.prompt = target.door->isOpen() ? "E: fechar porta" : "E: abrir porta";
+                }
             }
 
-            // Título: FPS, modos ligados e, se der para interagir com um animal, o aviso.
+            // Título: FPS, modos ligados e, se houver alvo na mira, o aviso de interação.
             std::string newTitle =
-                buildWindowTitle(time.fps(), tourActive, spotlightOn, wireframe, target);
+                buildWindowTitle(time.fps(), tourActive, spotlightOn, wireframe, target.prompt);
             if (newTitle != title) {
                 title = newTitle;
                 window.setTitle(title);

@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include "scene/BuildingCollision.h"
 #include "scene/Collision.h"
 
 class Model;
@@ -33,6 +34,9 @@ public:
     // Círculos de colisão no chão, já na posição e no giro atuais.
     // Fica vazio para objetos baixos, por cima dos quais dá para passar.
     std::vector<Circle> collisionCircles() const;
+
+    // Substitui a colisão da caixa inteira por segmentos locais (ex.: paredes ocas).
+    void setLocalCollisionBoxes(const std::vector<LocalBoxXZ>& boxes, float minRadius);
 
     const glm::vec3& position() const { return position_; }
     const std::shared_ptr<const Model>& model() const { return model_; }

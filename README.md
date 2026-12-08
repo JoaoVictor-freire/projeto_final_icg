@@ -1,6 +1,6 @@
 # Fazenda 3D
 
-Fazenda 3D low poly em C++17 e OpenGL 3.3 Core, percorrida com WASD e mouse, onde o usuário interage com animais. Projeto final da disciplina de Introdução à Computação Gráfica.
+Fazenda 3D low poly em C++17 e OpenGL 3.3 Core, percorrida com WASD e mouse, onde o usuário interage com animais e explora o interior das construções. Projeto final da disciplina de Introdução à Computação Gráfica.
 
 ![Vista geral da fazenda de dia com sombras suaves e neblina](docs/fazenda-dia.jpg)
 
@@ -10,7 +10,7 @@ Fazenda 3D low poly em C++17 e OpenGL 3.3 Core, percorrida com WASD e mouse, ond
 
 O plano original (requisitos, arquitetura e etapas) está em [IMPLEMENTACAO.md](IMPLEMENTACAO.md).
 
-**Situação em 6 de dezembro de 2026:** todas as 9 etapas do plano original estão prontas (incluindo a 9, opcional), mais recursos extras de Computação Gráfica (sombras com Shadow Mapping + PCF, ciclo solar, lanterna Spotlight, neblina linear, passeio de câmera por curva Catmull-Rom e modo wireframe).
+**Situação em dezembro de 2026:** todas as 9 etapas do plano original estão prontas (incluindo a 9, opcional), mais recursos extras de Computação Gráfica (portas articuladas com interiores mobiliados e iluminados por Point Lights, sombras com Shadow Mapping + PCF, ciclo solar, lanterna Spotlight, neblina linear, passeio de câmera por curva Catmull-Rom e modo wireframe).
 
 | Etapa | Entrega | Situação |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ O plano original (requisitos, arquitetura e etapas) está em [IMPLEMENTACAO.md](
 | 7 | Interação e áudio | Feita |
 | 8 | Passeio dos animais | Feita |
 | 9 (opcional) | Animação esquelética | Feita |
-| Extras | Sombras (PCF), ciclo solar, spotlight, neblina, spline Catmull-Rom e wireframe | Feita |
+| Extras | Portas articuladas e interiores com Point Lights, sombras (PCF), ciclo solar, spotlight, neblina, spline Catmull-Rom e wireframe | Feita |
 
 ## Como rodar
 
@@ -44,6 +44,8 @@ Na pasta do projeto:
 ```sh
 cmake -S . -B build
 cmake --build build -j
+ou
+cmake --build build --config Release -j
 ```
 
 Na primeira vez, o CMake baixa as bibliotecas (cerca de 165 MB, quase tudo do Assimp) e compila tudo, o que leva alguns minutos. Depois disso, só o que mudou é recompilado.
@@ -52,6 +54,8 @@ Na primeira vez, o CMake baixa as bibliotecas (cerca de 165 MB, quase tudo do As
 
 ```sh
 ./build/fazenda
+ou
+.\build\Release\fazenda.exe
 ```
 
 No Windows, o executável fica em `build\Debug\fazenda.exe` (ou em `build\Release\fazenda.exe`, compilando com `cmake --build build --config Release`). O programa acha `shaders/` e `assets/` sozinho, de qualquer pasta.
@@ -65,14 +69,14 @@ No macOS, se a janela abrir atrás do terminal, clique nela para o jogo capturar
 | W A S D | Anda para frente, para a esquerda, para trás e para a direita |
 | Shift | Corre (dobra a velocidade) |
 | Mouse | Olha em volta |
-| E | Interage com o animal na mira |
+| E | Interage com o animal na mira ou abre/fecha a porta da construção (Casa, Celeiro e Moinho) |
 | J / K (segurar) | Abaixa o sol (pôr do sol e noite) / levanta o sol (volta ao dia) |
 | F | Liga e desliga a lanterna presa à câmera |
 | C | Liga e desliga o passeio de câmera pela curva (WASD também sai) |
 | V | Liga e desliga o modo wireframe (só as arestas dos triângulos) |
 | Esc | Fecha o programa |
 
-O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS, os modos ligados (`[Tour]`, `[Lanterna]`, `[Wireframe]`) e, quando há um animal perto e na mira, o aviso "E: interagir com <animal>".
+O cursor fica escondido e preso na janela enquanto o programa roda. O título da janela mostra o FPS, os modos ligados (`[Tour]`, `[Lanterna]`, `[Wireframe]`) e, quando há um animal ou uma porta perto e na mira, o aviso `"E: interagir com <animal>"` ou `"E: abrir porta"` / `"E: fechar porta"`.
 
 ### Roteiro de teste
 
@@ -91,6 +95,7 @@ Ao abrir o programa, a câmera está no meio da fazenda olhando para a casa, o c
 11. **Ciclo do dia:** segure J e o sol desce: a luz fica laranja, as sombras se alongam, a neblina e o céu ficam alaranjados; abaixo do horizonte as sombras somem e o céu fica azul-escuro. Segure K para voltar ao dia.
 12. **Lanterna e neblina:** à noite, aperte F: um cone de luz com borda suave sai da câmera e enfraquece com a distância. Olhando para a borda do terreno, os objetos distantes se misturam com a cor da neblina.
 13. **Curva e wireframe:** C faz a câmera voar sobre a fazenda por uma curva Catmull-Rom fechada (uma volta a cada 32 s); C de novo ou WASD volta ao controle normal. V mostra as arestas dos triângulos.
+14. **Portas articuladas e interiores iluminados:** aproxime-se da porta da Casa, do Celeiro (ala esquerda) ou do Moinho e aperte E: a porta gira suavemente em torno do eixo da dobradiça com efeito sonoro (`porta.wav`) e libera a entrada no cômodo. Lá dentro há piso próprio, mobília low poly encostada nas paredes (com corredor livre para caminhar) e um lampião pendurado no teto com luz pontual quente (Point Light), visível tanto de dia quanto à noite (`J`).
 
 ### Testes automáticos
 
@@ -117,12 +122,13 @@ ctest --test-dir build --output-on-failure
 A fazenda é montada a partir de [assets/scene.txt](assets/scene.txt), um objeto por linha:
 
 ```text
-# tipo   modelo                       x    y    z    rotY  escala
-objeto   models/village/Stable.obj   10    0  -28    0     3
-vaca     models/animals/Cow.fbx     -23    0  -13   30     0.0031
+# tipo   modelo                            x       y    z        rotY  escala  [abertura]
+objeto   models/village/House_1_Open.obj  -6       0  -26         0     3
+porta    models/village/House_1_Door.obj  -6.45    0  -23.5205    0     3       95
+vaca     models/animals/Cow.fbx          -23       0  -13        30     0.0031
 ```
 
-- `tipo`: `objeto` para o cenário, ou o nome do animal (`vaca`, `porco`, `ovelha`, `cavalo`, `lhama`). O nome aparece no aviso de interação e escolhe o som, `assets/sounds/<tipo>.wav`.
+- `tipo`: `objeto` para o cenário estático, `porta` para portas articuladas na dobradiça (com ângulo de abertura opcional em graus, padrão `95`, e som `assets/sounds/porta.wav`) ou o nome do animal (`vaca`, `porco`, `ovelha`, `cavalo`, `lhama`), que aparece no aviso de interação e escolhe `assets/sounds/<tipo>.wav`.
 - `modelo`: arquivo dentro de `assets/`. Cada arquivo é carregado uma única vez, mesmo que apareça em várias linhas.
 - `x y z`: posição (1 unidade = 1 metro). O terreno vai de -50 a 50 em X e em Z; `y = 0` é o chão. A câmera começa em (0, 1,7, 0) olhando para -Z.
 - `rotY`: giro em graus em torno do eixo vertical. Os animais olham para +Z com `rotY = 0`. `escala`: multiplica o tamanho do modelo; os FBX dos animais vêm em centímetros, por isso usam cerca de 0,003.
@@ -149,15 +155,15 @@ Além do plano, foram acrescentados: as opções `--scene` e `--camera`, os test
 
 | Aula / Tema | Conceito aplicado no projeto | Onde |
 | --- | --- | --- |
-| Aula 02 — Transformações Lineares | Matrizes de translação, rotação e escala (`modelMatrix`), matriz de normais (`transpose(inverse(mat3(model)))`) e hierarquia de transformações nos ossos | `src/scene/Entity`, `src/anim/Animator`, `shaders/basic.vert` |
+| Aula 02 — Transformações Lineares | Matrizes de translação, rotação e escala (`modelMatrix`), **rotação por pivô** nas portas articuladas (origem local no eixo vertical da dobradiça em `*_Door.obj`, interpolando o giro em Y), matriz de normais (`transpose(inverse(mat3(model)))`) e hierarquia de transformações nos ossos | `src/scene/Entity`, `src/scene/Door`, `src/anim/Animator`, `shaders/basic.vert` |
 | Aula 03 — Luz e Cor | Pipeline em espaço linear com texturas sRGB decodificadas pelo OpenGL e correção de gama (`pow(color, 1/2.2)`) na saída do fragment shader | `src/render/Texture`, `shaders/basic.frag` |
 | Aulas 05, 06 e 08 — Pipeline OpenGL e Visibilidade | OpenGL 3.3 Core com VAO/VBO/EBO, teste de profundidade (`GL_DEPTH_TEST` / Z-buffer) e visualização da rasterização em modo wireframe (`V`, `glPolygonMode(GL_LINE)`) | `src/core/Window`, `src/render/Mesh`, `src/main.cpp` |
 | Aula 07 — Visualização 3D | Projeção perspectiva (`glm::perspective`), projeção ortográfica (`glm::ortho` para o sol), matriz de visualização (`glm::lookAt`) e câmera em primeira pessoa com `yaw`/`pitch` | `src/scene/Camera`, `src/render/ShadowMap` |
-| Aula 09 — Iluminação | Modelo de reflexão de Blinn-Phong com múltiplas fontes: luz ambiente hemisférica (céu/chão), luz direcional móvel (sol com ciclo dia/pôr do sol/noite em `J`/`K`) e Spotlight na câmera (`F`) com cone suave (14° a 22°) e atenuação quadrática `1 / (1 + 0,07 d + 0,017 d²)` | `shaders/basic.frag`, `src/scene/DayCycle`, `src/main.cpp` |
+| Aula 09 — Iluminação | Modelo de reflexão de Blinn-Phong com múltiplas fontes: luz ambiente hemisférica (céu/chão), luz direcional móvel (sol com ciclo dia/pôr do sol/noite em `J`/`K`), **luzes pontuais omnidirecionais (Point Lights)** nos lampiões internos da Casa, Celeiro e Moinho (`MAX_POINT_LIGHTS = 4`, cor quente e atenuação quadrática localizada `1 / (1 + 0,28 d + 0,32 d²)`) e Spotlight na câmera (`F`) com cone suave (14° a 22°) e atenuação `1 / (1 + 0,07 d + 0,017 d²)` | `shaders/basic.frag`, `src/scene/DayCycle`, `src/scene/Scene`, `src/main.cpp` |
 | Aula 10 — Sombreamento e Sombras | Sombreamento por fragmento (Phong/Blinn-Phong) e Shadow Mapping direcional em duas passagens: FBO de profundidade 2048 × 2048, passo de geometria para estáticos e animais com skinning, bias proporcional à inclinação contra shadow acne e filtragem PCF 3×3 para bordas suaves | `src/render/ShadowMap`, `shaders/shadow*.{vert,frag}`, `shaders/basic.frag`, `Scene::drawShadow` |
 | Aula 11 — Texturas e Atmosfera | Mapeamento UV com repetição no terreno (`GL_REPEAT`), leitura de texturas embutidas e externas via `stb_image`, skybox panorâmico 360° HDRI com `uSkyTint` e neblina linear (`smoothstep` entre 42 e 115 unidades) aplicada antes do gama | `src/render/Texture`, `src/render/Skybox`, `shaders/skybox.frag`, `shaders/basic.frag` |
 | Aula 12 — Curvas Paramétricas | Spline cúbica fechada de Catmull-Rom com 8 pontos de controle em 3D guiando o tour automático da câmera (`C`) sobre a fazenda | `src/scene/Spline`, `src/main.cpp` |
-| Aula 13 — Volumes Envolventes | Caixas envolventes (AABB) dos modelos convertidas em círculos de colisão no plano XZ (múltiplos círculos para cercas e prédios compridos) e limites do terreno | `src/scene/Collision`, `src/scene/Entity` |
+| Aula 13 — Volumes Envolventes | Caixas envolventes (AABB) dos modelos convertidas em círculos de colisão no plano XZ, decomposição em paredes ocas (`BuildingCollision.h`) com colisão dinâmica nas folhas das portas (`Door::blocksPassage`) e limites do terreno | `src/scene/Collision`, `src/scene/BuildingCollision.h`, `src/scene/Door`, `src/scene/Entity` |
 | Aula 14 — Animação | Keyframing com busca binária, interpolação linear (posição/escala) e esférica (`glm::slerp` em quaternions), skinning na GPU de até 4 ossos por vértice, crossfade de 0,2 s entre clipes e comportamento autônomo com separação no curral | `src/anim/`, `src/render/SkinnedMesh`, `src/render/SkinnedModel`, `shaders/skinned.vert`, `src/scene/Wander` |
 
 ## Animação esquelética (etapa 9)
@@ -212,11 +218,12 @@ Todos os assets já estão no repositório, com autor e licença em [CREDITS.md]
 | Pasta | Conteúdo | Formato |
 | --- | --- | --- |
 | `assets/models/animals/` | Vaca, porco, ovelha, cavalo e lhama | FBX (traz as animações) |
-| `assets/models/village/` | Casa, celeiro (`Stable`), moinho, poço, carroça, feno, barris e cerca | OBJ + MTL |
+| `assets/models/village/` | Casa, celeiro (`Stable`), moinho (incluindo versões abertas `*_Open.obj` e portas `*_Door.obj`), poço, carroça, feno, barris e cerca | OBJ + MTL |
+| `assets/models/interior/` | Mobília interna low poly: cama, mesa, cadeira, tapete, cocho, mó de pedra, saco de grãos e lampião de teto | OBJ + MTL |
 | `assets/models/crops/` | Milho, abóbora e alface | OBJ + MTL |
 | `assets/models/nature/` | Macieira, laranjeira, arbusto e pedras | OBJ + MTL |
 | `assets/textures/` | `ground.jpg` (grama) e `sky.hdr` (foto 360° do céu) | JPG e HDR |
-| `assets/sounds/` | `vaca.wav`, `porco.wav`, `ovelha.wav`, `cavalo.wav` e `lhama.wav` | WAV (PCM 16-bit mono 44,1 kHz) |
+| `assets/sounds/` | `vaca.wav`, `porco.wav`, `ovelha.wav`, `cavalo.wav`, `lhama.wav` e `porta.wav` | WAV (PCM 16-bit mono 44,1 kHz) |
 
 Diferenças em relação à lista do [IMPLEMENTACAO.md](IMPLEMENTACAO.md):
 
@@ -235,9 +242,10 @@ Os caminhos da textura do chão, do céu, dos sons e do `scene.txt` ficam em `sr
 | `src/Config.h` | Constantes ajustáveis: janela, velocidades, câmera, luz, colisão, interação e caminhos dos assets |
 | `src/core/` | `Window` (janela e contexto OpenGL), `Input` (teclado e mouse), `Time` (deltaTime e FPS), `Paths` (caminhos dos arquivos do projeto) |
 | `src/render/` | `Shader`, `Texture` (imagens em sRGB), `Mesh` (triângulos na placa de vídeo), `Model` (lê glTF/FBX/OBJ com o Assimp; cubo se faltar), `SkinnedMesh` e `SkinnedModel` (malhas com ossos e modelo animado), `AssimpMaterial` (cor e textura dos materiais), `Skybox` (céu com foto 360°), `ShadowMap` (FBO de profundidade e matriz do sol) |
-| `src/scene/` | `DayCycle` (cor e direção do sol a partir da elevação), `Spline` (curva Catmull-Rom), `Camera` (primeira pessoa), `Entity` (modelo com posição, giro, escala e círculos de colisão), `Animal` (nome, som, estado, reação e animação), `Scene` (lê o `scene.txt`), `Collision` (círculos e limites do terreno), `Interaction` (escolha do animal e giros), `Wander` (passeio autônomo) |
+| `src/scene/` | `DayCycle` (cor e direção do sol a partir da elevação), `Spline` (curva Catmull-Rom), `Camera` (primeira pessoa), `Entity` (modelo com posição, giro, escala e círculos de colisão), `Door` (porta articulada por pivô na dobradiça), `BuildingCollision` (paredes ocas das construções abertas), `Animal` (nome, som, estado, reação e animação), `Scene` (lê o `scene.txt`, lotes instanciados e luzes dos lampiões), `Collision` (círculos e limites do terreno), `Interaction` (escolha do alvo na mira e giros), `Wander` (passeio autônomo) |
 | `src/audio/` | `AudioSystem` (toca os sons com o miniaudio) |
-| `shaders/` | `basic` (Blinn-Phong, sombra com PCF, lanterna, neblina, textura, cor do material e por vértice, correção de gama), `shadow.vert`, `shadow_skinned.vert` e `shadow.frag` (passo de profundidade do mapa de sombras), `skinned.vert` (mesmo papel do `basic.vert`, com skinning de até 4 ossos por vértice; usa o `basic.frag`) e `skybox` (converte a direção do olhar em coordenadas da foto 360° e aplica o tom do céu) |
+| `shaders/` | `basic` (Blinn-Phong com sol, sombra PCF, lanterna Spotlight, Point Lights internas, neblina e correção de gama), `instanced.vert` e `shadow_instanced.vert` (desenho instanciado do cenário estático), `shadow.vert`, `shadow_skinned.vert` e `shadow.frag` (mapa de sombras), `skinned.vert` (skinning de até 4 ossos por vértice) e `skybox` (foto 360° e tom do céu) |
+| `tools/` | Scripts Python offline para gerar as construções abertas/portas (`generate_open_buildings.py`), os móveis internos (`generate_interior_props.py`) e o som da porta (`generate_door_sound.py`) |
 | `assets/` | `scene.txt`, modelos, texturas e sons |
 | `tests/` | Testes automáticos (`ctest`) |
 | `external/glad/` | Carregador das funções do OpenGL, gerado pelo glad |

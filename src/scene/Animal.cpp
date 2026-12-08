@@ -153,6 +153,14 @@ void Animal::finishReaction() {
         pickIdleDuration(config::kAnimalIdleMinSeconds, config::kAnimalIdleMaxSeconds, rng_);
 }
 
+void Animal::stopWalkingIfBlocked() {
+    if (state_ == AnimalState::Walk) {
+        state_ = AnimalState::Idle;
+        wander_.idleTimer =
+            pickIdleDuration(config::kAnimalIdleMinSeconds, config::kAnimalIdleMaxSeconds, rng_);
+    }
+}
+
 void Animal::updateAnimation(float deltaTime) {
     if (!isAnimated()) {
         return;
