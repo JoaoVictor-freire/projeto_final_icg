@@ -1,6 +1,7 @@
 #include "scene/Scene.h"
 
 #include <glad/gl.h>
+#include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include "render/Model.h"
 #include "render/Shader.h"
 #include "render/SkinnedModel.h"
+#include "scene/BuildingCollision.h"
 #include "scene/Interaction.h"
 #include "scene/Wander.h"
 
@@ -77,6 +79,7 @@ bool Scene::load(const std::string& path) {
 
     objects_.clear();
     instancedBatches_.clear();
+    doors_.clear();
     animals_.clear();
     staticCollisionCircles_.clear();
     int lineNumber = 0;
@@ -104,12 +107,24 @@ bool Scene::load(const std::string& path) {
 
         glm::vec3 position(x, y, z);
         if (type == "objeto") {
-            objects_.push_back(
-                std::make_unique<Entity>(getModel(modelPath), position, rotationY, scale));
+            auto entity = std::make_unique<Entity>(getModel(modelPath), position, rotationY, scale);
+            // Construções com interior acessível trocam a caixa cheia por paredes ocas.
+            std::vector<LocalBoxXZ> wallBoxes = openBuildingCollisionBoxes(modelPath);
+            if (!wallBoxes.empty()) {
+                entity->setLocalCollisionBoxes(wallBoxes, config::kWallCollisionRadius);
+            }
+            objects_.push_back(std::move(entity));
+        } else if (type == "porta") {
+            float openDeltaYaw = config::kDoorOpenAngle;
+            fields >> openDeltaYaw;  // opcional; se omitido, usa kDoorOpenAngle
+            doors_.push_back(std::make_unique<Door>(getModel(modelPath),
+                                                    projectPath(config::kDoorSound), position,
+                                                    rotationY, scale, openDeltaYaw));
         } else {
             // Qualquer outro tipo é um animal; o tipo é o nome dele e também
             // escolhe o som (assets/sounds/<tipo>.wav).
-            std::string soundPath = projectPath(std::string(config::kSoundsDir) + "/" + type + ".wav");
+            std::string soundPath =
+                projectPath(std::string(config::kSoundsDir) + "/" + type + ".wav");
             // Com esqueleto, o animal é animado; se o arquivo não tiver ossos
             // ou não abrir, fica estático (ou vira o cubo magenta do Model).
             std::shared_ptr<const SkinnedModel> skinned = getSkinnedModel(modelPath);
@@ -130,7 +145,10 @@ bool Scene::load(const std::string& path) {
         staticCollisionCircles_.insert(staticCollisionCircles_.end(), entityCircles.begin(),
                                        entityCircles.end());
     }
-    collisionCirclesBuffer_.reserve(staticCollisionCircles_.size() + animals_.size() * 2);
+    std::size_t maxDynamicCircles = doors_.size() * 6 + animals_.size() * 2;
+    collisionCirclesBuffer_.reserve(staticCollisionCircles_.size() + maxDynamicCircles);
+    animalObstacleBuffer_.reserve(staticCollisionCircles_.size() + doors_.size() * 6);
+    interactionPositionsBuffer_.reserve(animals_.size() + doors_.size());
     animalPositionsBuffer_.reserve(animals_.size());
     animalRadiiBuffer_.assign(animals_.size(), config::kAnimalSeparationRadius);
     animalHomesBuffer_.clear();
@@ -172,43 +190,82 @@ bool Scene::load(const std::string& path) {
     }
 
     std::printf(
-        "Cena carregada: %s (%zu objetos em %zu lotes instanciados, %zu animais, %zu modelos "
-        "diferentes)\n",
-        path.c_str(), objects_.size(), instancedBatches_.size(), animals_.size(),
+        "Cena carregada: %s (%zu objetos em %zu lotes instanciados, %zu portas, %zu animais, "
+        "%zu modelos diferentes)\n",
+        path.c_str(), objects_.size(), instancedBatches_.size(), doors_.size(), animals_.size(),
         models_.size() + skinnedModels_.size());
     return true;
 }
 
 void Scene::update(float deltaTime) {
+    for (const auto& door : doors_) {
+        door->update(deltaTime);
+    }
+
     for (const auto& animal : animals_) {
         animal->update(deltaTime);
     }
 
-    // Separação: dois animais não ocupam o mesmo lugar. Cada um é um círculo
-    // no chão; os sobrepostos são empurrados para lados opostos, sem sair do
-    // raio de passeio em volta da posição inicial (então não saem do curral).
+    // Separação entre animais e bloqueio contra paredes, cercas e portas:
+    // nenhum animal atravessa paredes nem entra nas construções.
     animalPositionsBuffer_.clear();
     for (const auto& animal : animals_) {
         animalPositionsBuffer_.push_back(glm::vec2(animal->position().x, animal->position().z));
     }
     separatePositions(animalPositionsBuffer_, animalRadiiBuffer_, animalHomesBuffer_,
                       config::kAnimalWanderRadius);
+
+    fillWorldObstacles(animalObstacleBuffer_);
     for (std::size_t i = 0; i < animals_.size(); i++) {
-        animals_[i]->setPositionXZ(animalPositionsBuffer_[i]);
+        glm::vec2 before = animalPositionsBuffer_[i];
+        glm::vec2 pushed =
+            pushOutOfCircles(before, config::kAnimalSeparationRadius, animalObstacleBuffer_);
+        glm::vec2 diff = pushed - before;
+        if (glm::dot(diff, diff) > 1e-6f) {
+            glm::vec2 fromHome = pushed - animalHomesBuffer_[i];
+            float distFromHome = glm::length(fromHome);
+            if (distFromHome > config::kAnimalWanderRadius) {
+                pushed =
+                    animalHomesBuffer_[i] + (fromHome / distFromHome) * config::kAnimalWanderRadius;
+            }
+            animals_[i]->stopWalkingIfBlocked();
+        }
+        animals_[i]->setPositionXZ(pushed);
     }
 }
 
-Animal* Scene::findInteractionTarget(const glm::vec3& cameraPosition,
-                                     const glm::vec3& cameraFront) {
-    animalPositionsBuffer_.clear();
+InteractionTarget Scene::findInteractionTarget(const glm::vec3& cameraPosition,
+                                               const glm::vec3& cameraFront) {
+    interactionPositionsBuffer_.clear();
     for (const auto& animal : animals_) {
-        animalPositionsBuffer_.push_back(glm::vec2(animal->position().x, animal->position().z));
+        interactionPositionsBuffer_.push_back(
+            glm::vec2(animal->position().x, animal->position().z));
     }
-    int index = chooseInteractionTarget(animalPositionsBuffer_,
+    for (const auto& door : doors_) {
+        interactionPositionsBuffer_.push_back(door->interactionCenterXZ());
+    }
+
+    int index = chooseInteractionTarget(interactionPositionsBuffer_,
                                         glm::vec2(cameraPosition.x, cameraPosition.z),
                                         glm::vec2(cameraFront.x, cameraFront.z),
                                         config::kInteractionDistance, config::kInteractionAngle);
-    return index >= 0 ? animals_[index].get() : nullptr;
+    if (index < 0) {
+        return {};
+    }
+
+    std::size_t idx = static_cast<std::size_t>(index);
+    if (idx < animals_.size()) {
+        Animal* animal = animals_[idx].get();
+        std::string prompt;
+        if (animal->state() != AnimalState::Reacting) {
+            prompt = "E: interagir com " + animal->name();
+        }
+        return {animal, nullptr, std::move(prompt)};
+    }
+
+    Door* door = doors_[idx - animals_.size()].get();
+    std::string prompt = door->isOpen() ? "E: fechar porta" : "E: abrir porta";
+    return {nullptr, door, std::move(prompt)};
 }
 
 void Scene::draw(const Shader& staticShader, const Shader& instancedShader,
@@ -219,7 +276,15 @@ void Scene::draw(const Shader& staticShader, const Shader& instancedShader,
         batch.model->drawInstanced(instancedShader, batch.instanceVbo, batch.instanceCount);
     }
 
+    // Portas articuladas e eventuais animais estáticos usam uModel por quadro (basic.vert).
     bool staticShaderBound = false;
+    for (const auto& door : doors_) {
+        if (!staticShaderBound) {
+            staticShader.use();
+            staticShaderBound = true;
+        }
+        door->draw(staticShader);
+    }
     for (const auto& animal : animals_) {
         if (!animal->isAnimated()) {
             if (!staticShaderBound) {
@@ -246,6 +311,13 @@ void Scene::drawShadow(const Shader& staticShadowShader, const Shader& instanced
     }
 
     bool staticShaderBound = false;
+    for (const auto& door : doors_) {
+        if (!staticShaderBound) {
+            staticShadowShader.use();
+            staticShaderBound = true;
+        }
+        door->drawDepth(staticShadowShader);
+    }
     for (const auto& animal : animals_) {
         if (!animal->isAnimated()) {
             if (!staticShaderBound) {
@@ -264,8 +336,18 @@ void Scene::drawShadow(const Shader& staticShadowShader, const Shader& instanced
     }
 }
 
+void Scene::fillWorldObstacles(std::vector<Circle>& out) const {
+    out = staticCollisionCircles_;
+    for (const auto& door : doors_) {
+        if (door->blocksPassage()) {
+            std::vector<Circle> doorCircles = door->collisionCircles();
+            out.insert(out.end(), doorCircles.begin(), doorCircles.end());
+        }
+    }
+}
+
 const std::vector<Circle>& Scene::collisionCircles() const {
-    collisionCirclesBuffer_ = staticCollisionCircles_;
+    fillWorldObstacles(collisionCirclesBuffer_);
     for (const auto& animal : animals_) {
         std::vector<Circle> entityCircles = animal->collisionCircles();
         collisionCirclesBuffer_.insert(collisionCirclesBuffer_.end(), entityCircles.begin(),

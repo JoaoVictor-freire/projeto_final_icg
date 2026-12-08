@@ -152,6 +152,7 @@ add_executable(fazenda
   src/scene/Camera.cpp
   src/scene/Collision.cpp
   src/scene/DayCycle.cpp
+  src/scene/Door.cpp
   src/scene/Entity.cpp
   src/scene/Interaction.cpp
   src/scene/Scene.cpp

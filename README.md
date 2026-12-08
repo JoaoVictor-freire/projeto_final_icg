@@ -44,6 +44,8 @@ Na pasta do projeto:
 ```sh
 cmake -S . -B build
 cmake --build build -j
+ou
+cmake --build build --config Release -j
 ```
 
 Na primeira vez, o CMake baixa as bibliotecas (cerca de 165 MB, quase tudo do Assimp) e compila tudo, o que leva alguns minutos. Depois disso, só o que mudou é recompilado.
@@ -52,6 +54,8 @@ Na primeira vez, o CMake baixa as bibliotecas (cerca de 165 MB, quase tudo do As
 
 ```sh
 ./build/fazenda
+ou
+.\build\Release\fazenda.exe
 ```
 
 No Windows, o executável fica em `build\Debug\fazenda.exe` (ou em `build\Release\fazenda.exe`, compilando com `cmake --build build --config Release`). O programa acha `shaders/` e `assets/` sozinho, de qualquer pasta.

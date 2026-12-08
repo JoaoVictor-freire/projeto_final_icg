@@ -1,9 +1,10 @@
 # Cena da fazenda: uma entidade por linha, no formato
 #
-#   tipo  modelo  x  y  z  rotY  escala
+#   tipo  modelo  x  y  z  rotY  escala  [abertura]
 #
-# tipo    "objeto" para o cenário, ou o nome do animal (vaca, porco, ovelha,
-#         cavalo, lhama). O nome do animal é usado na interação (etapa 7).
+# tipo    "objeto" para o cenário estático, "porta" para portas articuladas
+#         (com ângulo de abertura opcional em graus, padrão 95), ou o nome do
+#         animal (vaca, porco, ovelha, cavalo, lhama).
 # modelo  arquivo relativo à pasta assets/ (glb, fbx ou obj). Se o arquivo
 #         faltar, aparece um cubo magenta no lugar.
 # x y z   posição em unidades (1 unidade = 1 metro). O terreno vai de -50 a
@@ -17,10 +18,13 @@
 # Use ponto nos decimais (1.5, não 1,5). Tudo depois de # é comentário.
 # Basta salvar e abrir o programa de novo: não é preciso recompilar.
 
-# --- Construções -----------------------------------------------------------
-objeto   models/village/House_1.obj     -6      0  -26      0    3
-objeto   models/village/Stable.obj      10      0  -28      0    3
-objeto   models/village/Mill.obj        30      0  -36    -30    3
+# --- Construções e portas interativas --------------------------------------
+objeto   models/village/House_1_Open.obj  -6        0  -26        0    3
+porta    models/village/House_1_Door.obj  -6.45     0  -23.5205   0    3   95
+objeto   models/village/Stable_Open.obj   10        0  -28        0    3
+porta    models/village/Stable_Door.obj   -0.23     0  -28.96     0    3   95
+objeto   models/village/Mill_Open.obj     30        0  -36      -30    3
+porta    models/village/Mill_Door.obj     28.3861   0  -34.0687 -30    3   95
 objeto   models/village/Well.obj         2      0  -17      0    2
 objeto   models/village/Cart.obj        19      0  -19     35    2.5
 objeto   models/village/Hay.obj          5      0  -21      0    5

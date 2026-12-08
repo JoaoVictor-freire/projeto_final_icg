@@ -22,6 +22,7 @@
 #include "anim/Bone.h"
 #include "Config.h"
 #include "core/Paths.h"
+#include "scene/BuildingCollision.h"
 #include "scene/Collision.h"
 #include "scene/DayCycle.h"
 #include "scene/Interaction.h"
@@ -707,6 +708,96 @@ void testDayCycle() {
     }
 }
 
+glm::vec2 rotateAndTranslateXZ(const glm::vec2& localScaled, const glm::vec2& pos, float rotYDeg) {
+    float a = glm::radians(rotYDeg);
+    float c = std::cos(a);
+    float s = std::sin(a);
+    return glm::vec2(pos.x + c * localScaled.x + s * localScaled.y,
+                     pos.y - s * localScaled.x + c * localScaled.y);
+}
+
+std::vector<Circle> buildWorldWallCircles(const std::string& modelPath, const glm::vec2& pos,
+                                          float rotYDeg, float scale) {
+    std::vector<Circle> out;
+    for (const LocalBoxXZ& box : openBuildingCollisionBoxes(modelPath)) {
+        for (const Circle& c :
+             circlesForRectangle(box.min * scale, box.max * scale, config::kWallCollisionRadius)) {
+            out.push_back({rotateAndTranslateXZ(c.center, pos, rotYDeg), c.radius});
+        }
+    }
+    return out;
+}
+
+void testOpenBuildingsAndDoors() {
+    // 1. House_1_Open em (-6, -26), rotY = 0, escala = 3:
+    //    Com porta aberta, a câmera entra pela porta frontal (+Z -> -Z) até o centro (-6, -26),
+    //    mas não atravessa a parede do fundo nem um animal consegue passar pelo vão.
+    std::vector<Circle> houseWalls =
+        buildWorldWallCircles("models/village/House_1_Open.obj", glm::vec2(-6.0f, -26.0f), 0.0f, 3.0f);
+    CHECK(!houseWalls.empty());
+
+    glm::vec2 cam(-6.0f, -22.0f);
+    for (int step = 0; step < 45; step++) {
+        cam.y -= 0.1f;
+        cam = pushOutOfCircles(cam, config::kCameraRadius, houseWalls);
+    }
+    CHECK(cam.y < -25.5f);  // entrou no meio da casa
+
+    // Continua andando para o fundo (-Z): para na parede traseira interna (z ≈ -27.995 + 0.30).
+    for (int step = 0; step < 50; step++) {
+        cam.y -= 0.1f;
+        cam = pushOutOfCircles(cam, config::kCameraRadius, houseWalls);
+    }
+    CHECK(cam.y > -27.8f);
+
+    // Com a porta fechada, os círculos da folha bloqueiam a entrada.
+    std::vector<Circle> houseClosed = houseWalls;
+    for (const Circle& c : circlesForRectangle(glm::vec2(-0.02f, -0.02f), glm::vec2(0.92f, 0.09f),
+                                               config::kWallCollisionRadius)) {
+        houseClosed.push_back({rotateAndTranslateXZ(c.center, glm::vec2(-6.45f, -23.5205f), 0.0f),
+                               c.radius});
+    }
+    glm::vec2 blockedCam(-6.0f, -22.0f);
+    for (int step = 0; step < 40; step++) {
+        blockedCam.y -= 0.1f;
+        blockedCam = pushOutOfCircles(blockedCam, config::kCameraRadius, houseClosed);
+    }
+    CHECK(blockedCam.y > -23.4f);
+
+    // Animal (raio 0.85) não passa pelo vão da porta mesmo com ela aberta.
+    glm::vec2 animalPos(-6.0f, -22.0f);
+    for (int step = 0; step < 40; step++) {
+        animalPos.y -= 0.1f;
+        animalPos = pushOutOfCircles(animalPos, config::kAnimalSeparationRadius, houseWalls);
+    }
+    CHECK(animalPos.y > -23.5f);
+
+    // 2. Stable_Open em (10, -28), rotY = 0, escala = 3: entra pela porta lateral (-X -> +X).
+    std::vector<Circle> stableWalls =
+        buildWorldWallCircles("models/village/Stable_Open.obj", glm::vec2(10.0f, -28.0f), 0.0f, 3.0f);
+    glm::vec2 camStable(-1.8f, -28.51f);
+    for (int step = 0; step < 45; step++) {
+        camStable.x += 0.1f;
+        camStable = pushOutOfCircles(camStable, config::kCameraRadius, stableWalls);
+    }
+    CHECK(camStable.x > 1.5f);  // entrou na ala esquerda do celeiro
+
+    // 3. Mill_Open em (30, -36), rotY = -30°, escala = 3: entra na direção rotacionada da porta.
+    std::vector<Circle> millWalls =
+        buildWorldWallCircles("models/village/Mill_Open.obj", glm::vec2(30.0f, -36.0f), -30.0f, 3.0f);
+    glm::vec2 millInward = glm::normalize(rotateAndTranslateXZ(glm::vec2(0.017f, 0.0f),
+                                                               glm::vec2(30.0f, -36.0f), -30.0f) -
+                                          rotateAndTranslateXZ(glm::vec2(0.017f, 3.8f),
+                                                               glm::vec2(30.0f, -36.0f), -30.0f));
+    glm::vec2 camMill =
+        rotateAndTranslateXZ(glm::vec2(0.017f, 3.8f), glm::vec2(30.0f, -36.0f), -30.0f);
+    for (int step = 0; step < 40; step++) {
+        camMill += millInward * 0.1f;
+        camMill = pushOutOfCircles(camMill, config::kCameraRadius, millWalls);
+    }
+    CHECK(glm::length(camMill - glm::vec2(30.0f, -36.0f)) < 1.0f);  // chegou ao centro do moinho
+}
+
 }  // namespace
 
 int main() {
@@ -728,6 +819,7 @@ int main() {
     testAnimatorCrossfade();
     testSeparatePositions();
     testDayCycle();
+    testOpenBuildingsAndDoors();
 
     if (failures > 0) {
         std::printf("%d verificações falharam.\n", failures);

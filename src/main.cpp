@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -200,7 +201,7 @@ bool saveFramebufferPng(const std::string& path, int width, int height) {
 }
 
 std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wireframe,
-                             const Animal* target) {
+                             const std::string& interactionPrompt) {
     std::string title = std::string(config::kWindowTitle) + " | " + std::to_string(fps) + " FPS";
     if (tourActive) {
         title += " [Tour]";
@@ -211,8 +212,8 @@ std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wi
     if (wireframe) {
         title += " [Wireframe]";
     }
-    if (target && target->state() != AnimalState::Reacting) {
-        title += " | E: interagir com " + target->name();
+    if (!interactionPrompt.empty()) {
+        title += " | " + interactionPrompt;
     }
     return title;
 }
@@ -310,10 +311,15 @@ int main(int argc, char** argv) {
         Scene scene;
         scene.load(options.sceneFile);
 
-        // Carrega o som de cada animal uma vez, antes de começar.
+        // Carrega o som de cada animal (e o som opcional de porta, se existir) uma única vez.
         AudioSystem audio;
         for (const auto& animal : scene.animals()) {
             audio.load(animal->soundPath());
+        }
+        for (const auto& door : scene.doors()) {
+            if (std::ifstream(door->soundPath()).good()) {
+                audio.load(door->soundPath());
+            }
         }
 
         Skybox skybox(projectPath(config::kSkyTexture));
@@ -387,18 +393,24 @@ int main(int argc, char** argv) {
             }
             scene.update(deltaTime);
 
-            // Interação: E perto de um animal na mira faz ele reagir e tocar o som.
-            Animal* target = nullptr;
+            // Interação: E perto de um animal ou porta na mira dispara a reação ou abre/fecha.
+            InteractionTarget target;
             if (!tourActive) {
                 target = scene.findInteractionTarget(camera.position(), camera.front());
             }
-            if (target && input.wasKeyPressed(GLFW_KEY_E) && target->interact(camera.position())) {
-                audio.play(target->soundPath());
+            if (input.wasKeyPressed(GLFW_KEY_E)) {
+                if (target.animal && target.animal->interact(camera.position())) {
+                    audio.play(target.animal->soundPath());
+                    target.prompt.clear();
+                } else if (target.door && target.door->toggle()) {
+                    audio.play(target.door->soundPath());
+                    target.prompt = target.door->isOpen() ? "E: fechar porta" : "E: abrir porta";
+                }
             }
 
-            // Título: FPS, modos ligados e, se der para interagir com um animal, o aviso.
+            // Título: FPS, modos ligados e, se houver alvo na mira, o aviso de interação.
             std::string newTitle =
-                buildWindowTitle(time.fps(), tourActive, spotlightOn, wireframe, target);
+                buildWindowTitle(time.fps(), tourActive, spotlightOn, wireframe, target.prompt);
             if (newTitle != title) {
                 title = newTitle;
                 window.setTitle(title);

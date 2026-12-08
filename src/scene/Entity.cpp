@@ -65,10 +65,20 @@ void Entity::setTransformUniforms(const Shader& shader) const {
 
 std::vector<Circle> Entity::collisionCircles() const {
     std::vector<Circle> circles;
+    circles.reserve(localCircles_.size());
     for (const Circle& local : localCircles_) {
         circles.push_back({toWorldXZ(local.center), local.radius});
     }
     return circles;
+}
+
+void Entity::setLocalCollisionBoxes(const std::vector<LocalBoxXZ>& boxes, float minRadius) {
+    localCircles_.clear();
+    for (const LocalBoxXZ& box : boxes) {
+        std::vector<Circle> part =
+            circlesForRectangle(box.min * scale_, box.max * scale_, minRadius);
+        localCircles_.insert(localCircles_.end(), part.begin(), part.end());
+    }
 }
 
 glm::vec2 Entity::toWorldXZ(const glm::vec2& local) const {

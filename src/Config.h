@@ -29,10 +29,17 @@ inline const glm::vec3 kCameraStart(0.0f, kEyeHeight, 0.0f);
 constexpr float kCameraStartYaw = -90.0f;  // -90° = olhando para -Z
 
 // Colisão (no plano XZ)
-constexpr float kCameraRadius = 0.3f;        // "largura" da câmera: distância mínima dos objetos
-constexpr float kStepOverHeight = 0.7f;      // objetos mais baixos que isso não bloqueiam a passagem
-constexpr float kMinCollisionRadius = 0.25f;  // raio mínimo dos círculos (cercas são muito finas)
-constexpr float kCollisionStep = 0.1f;        // maior passo da câmera entre duas checagens
+constexpr float kCameraRadius = 0.3f;          // "largura" da câmera: distância mínima dos objetos
+constexpr float kStepOverHeight = 0.7f;        // objetos mais baixos que isso não bloqueiam a passagem
+constexpr float kMinCollisionRadius = 0.25f;   // raio mínimo dos círculos (cercas são muito finas)
+constexpr float kWallCollisionRadius = 0.12f;  // raio dos círculos de paredes ocas e portas
+constexpr float kCollisionStep = 0.1f;         // maior passo da câmera entre duas checagens
+
+// Portas interativas das construções
+constexpr float kDoorOpenAngle = 95.0f;        // giro padrão ao abrir para dentro, em graus
+constexpr float kDoorOpenSpeed = 180.0f;       // graus por segundo na animação da porta
+constexpr float kDoorPassableAngle = 45.0f;    // a partir desta abertura o vão fica livre
+constexpr const char* kDoorSound = "assets/sounds/porta.wav";  // som opcional ao abrir/fechar
 
 // Interação com os animais
 constexpr float kInteractionDistance = 3.0f;  // distância máxima até o animal
