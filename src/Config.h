@@ -61,6 +61,7 @@ constexpr float kAnimalArrivalDistance = 0.15f;  // distância para considerar q
 
 // Terreno
 constexpr float kTerrainSize = 100.0f;      // lado do terreno quadrado, em unidades
+constexpr int kGroundGridDivisions = 400;   // subdivisões da grade do chão (0,25 m por célula) para iluminação Gouraud suave
 constexpr float kGroundTextureTile = 4.0f;  // a textura do chão se repete a cada 4 unidades
 constexpr const char* kGroundTexture = "assets/textures/ground.jpg";
 // Cores do xadrez desenhado quando a textura do chão não existe
@@ -70,7 +71,7 @@ inline const glm::vec3 kGroundFallbackColorB(0.30f, 0.53f, 0.21f);
 // Modelos
 inline const glm::vec3 kMissingModelColor(1.0f, 0.0f, 1.0f);  // magenta: cubo de modelo faltando
 
-// Iluminação (Blinn-Phong). Cores em valores lineares (antes da correção de gama).
+// Iluminação (pipeline fixo). Cores em valores lineares (convertidas ao configurar as luzes).
 inline const glm::vec3 kSunDirection(0.45f, 0.75f, 0.5f);  // aponta para o sol (alto, à direita)
 inline const glm::vec3 kSunColor(1.0f, 0.95f, 0.85f);      // branco levemente amarelado
 inline const glm::vec3 kSkyAmbient(0.32f, 0.36f, 0.42f);   // luz ambiente vinda do céu (azulada)
@@ -97,10 +98,7 @@ inline const glm::vec3 kNightSkyTint(0.12f, 0.15f, 0.25f);
 constexpr float kFogStart = 42.0f;
 constexpr float kFogEnd = 115.0f;
 
-// Sombras (Aula 10): mapa de profundidade visto do sol
-constexpr int kShadowMapSize = 2048;
-
-// Lanterna presa à câmera (F). Ângulos em graus; o cosseno vai para o shader.
+// Lanterna presa à câmera (F). Ângulos em graus.
 inline const glm::vec3 kSpotColor(1.6f, 1.5f, 1.25f);
 constexpr float kSpotInnerAngle = 14.0f;
 constexpr float kSpotOuterAngle = 22.0f;

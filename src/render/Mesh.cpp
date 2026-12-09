@@ -1,89 +1,66 @@
 #include "render/Mesh.h"
 
-#include <glad/gl.h>
-#include <glm/mat4x4.hpp>
-#include <glm/vec4.hpp>
+#include "render/GL.h"
 
 #include <cstddef>
 
-namespace {
-
-// Explica ao OpenGL onde um atributo está dentro de Vertex:
-// "location" no shader, quantos floats tem e a distância desde o início do Vertex.
-void setVertexAttribute(unsigned int location, int floatCount, std::size_t offset) {
-    glEnableVertexAttribArray(location);
-    glVertexAttribPointer(location, floatCount, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                          reinterpret_cast<void*>(offset));
-}
-
-}  // namespace
-
 Mesh::Mesh(const std::vector<Vertex>& vertices, const std::vector<unsigned int>& indices)
-    : indexCount_(static_cast<int>(indices.size())) {
-    glGenVertexArrays(1, &vao_);
-    glGenBuffers(1, &vbo_);
-    glGenBuffers(1, &ebo_);
-
-    // Tudo o que for configurado com o VAO ligado fica guardado nele;
-    // para desenhar depois, basta ligar o VAO de novo.
-    glBindVertexArray(vao_);
-
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), vertices.data(),
-                 GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(),
-                 GL_STATIC_DRAW);
-
-    setVertexAttribute(0, 3, offsetof(Vertex, position));
-    setVertexAttribute(1, 3, offsetof(Vertex, normal));
-    setVertexAttribute(2, 2, offsetof(Vertex, texCoord));
-    setVertexAttribute(3, 3, offsetof(Vertex, color));
-
-    glBindVertexArray(0);
-}
-
-Mesh::Mesh(Mesh&& other) noexcept
-    : vao_(other.vao_), vbo_(other.vbo_), ebo_(other.ebo_), indexCount_(other.indexCount_) {
-    // O objeto antigo fica vazio (ids 0) para o destrutor dele não apagar os buffers.
-    other.vao_ = 0;
-    other.vbo_ = 0;
-    other.ebo_ = 0;
-    other.indexCount_ = 0;
-}
-
-Mesh::~Mesh() {
-    // Apagar o id 0 não faz nada, então uma malha movida pode ser destruída sem problema.
-    glDeleteBuffers(1, &ebo_);
-    glDeleteBuffers(1, &vbo_);
-    glDeleteVertexArrays(1, &vao_);
-}
+    : vertices_(vertices), indices_(indices) {}
 
 void Mesh::draw() const {
-    glBindVertexArray(vao_);
-    glDrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr);
-    glBindVertexArray(0);
-}
-
-void Mesh::drawInstanced(unsigned int instanceVbo, int instanceCount) const {
-    if (instanceCount <= 0) {
+    if (vertices_.empty() || indices_.empty()) {
         return;
     }
-    glBindVertexArray(vao_);
-    glBindBuffer(GL_ARRAY_BUFFER, instanceVbo);
-    // Uma mat4 ocupa 4 atributos consecutivos (locais 4..7); o divisor 1 faz
-    // o OpenGL avançar uma matriz por instância em vez de uma por vértice.
-    for (unsigned int col = 0; col < 4; col++) {
-        unsigned int location = 4 + col;
-        glEnableVertexAttribArray(location);
-        glVertexAttribPointer(location, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4),
-                              reinterpret_cast<void*>(col * sizeof(glm::vec4)));
-        glVertexAttribDivisor(location, 1);
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_NORMAL_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+
+    glVertexPointer(3, GL_FLOAT, sizeof(Vertex), &vertices_[0].position);
+    glNormalPointer(GL_FLOAT, sizeof(Vertex), &vertices_[0].normal);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), &vertices_[0].texCoord);
+    glColorPointer(3, GL_FLOAT, sizeof(Vertex), &vertices_[0].color);
+
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices_.size()), GL_UNSIGNED_INT,
+                   indices_.data());
+
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+}
+
+void Mesh::drawUnlitTextured() const {
+    if (vertices_.empty() || indices_.empty()) {
+        return;
     }
-    glDrawElementsInstanced(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr, instanceCount);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    glVertexPointer(3, GL_FLOAT, sizeof(Vertex), &vertices_[0].position);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), &vertices_[0].texCoord);
+
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices_.size()), GL_UNSIGNED_INT,
+                   indices_.data());
+
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+}
+
+void Mesh::drawGeometry() const {
+    if (vertices_.empty() || indices_.empty()) {
+        return;
+    }
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(3, GL_FLOAT, sizeof(Vertex), &vertices_[0].position);
+
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices_.size()), GL_UNSIGNED_INT,
+                   indices_.data());
+
+    glDisableClientState(GL_VERTEX_ARRAY);
 }
 
 Mesh Mesh::createPlane(float size, float textureTile) {
@@ -101,6 +78,48 @@ Mesh Mesh::createPlane(float size, float textureTile) {
     };
     // Dois triângulos formam o quadrado.
     std::vector<unsigned int> indices = {0, 1, 2, 2, 3, 0};
+
+    return Mesh(vertices, indices);
+}
+
+Mesh Mesh::createGridPlane(float size, float textureTile, int divisions) {
+    if (divisions < 1) {
+        divisions = 1;
+    }
+
+    float half = size / 2.0f;
+    float uvMax = size / textureTile;
+    glm::vec3 up(0.0f, 1.0f, 0.0f);
+    glm::vec3 white(1.0f, 1.0f, 1.0f);
+
+    int rowSize = divisions + 1;
+    std::vector<Vertex> vertices;
+    vertices.reserve(static_cast<std::size_t>(rowSize) * static_cast<std::size_t>(rowSize));
+
+    for (int iz = 0; iz <= divisions; iz++) {
+        float fz = static_cast<float>(iz) / static_cast<float>(divisions);
+        float z = half - fz * size;
+        float v = fz * uvMax;
+        for (int ix = 0; ix <= divisions; ix++) {
+            float fx = static_cast<float>(ix) / static_cast<float>(divisions);
+            float x = -half + fx * size;
+            float u = fx * uvMax;
+            vertices.push_back({{x, 0.0f, z}, up, {u, v}, white});
+        }
+    }
+
+    // Cada célula gera dois triângulos em ordem anti-horária vistos de cima (+Y).
+    std::vector<unsigned int> indices;
+    indices.reserve(static_cast<std::size_t>(divisions) * static_cast<std::size_t>(divisions) * 6);
+    for (int iz = 0; iz < divisions; iz++) {
+        for (int ix = 0; ix < divisions; ix++) {
+            unsigned int i00 = static_cast<unsigned int>(iz * rowSize + ix);
+            unsigned int i10 = i00 + 1;
+            unsigned int i01 = static_cast<unsigned int>((iz + 1) * rowSize + ix);
+            unsigned int i11 = i01 + 1;
+            indices.insert(indices.end(), {i00, i10, i11, i11, i01, i00});
+        }
+    }
 
     return Mesh(vertices, indices);
 }

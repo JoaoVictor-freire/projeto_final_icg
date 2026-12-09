@@ -1,8 +1,10 @@
-#include <glad/gl.h>
-#include <GLFW/glfw3.h>
+#include "render/GL.h"
+
+#include <glm/common.hpp>
 #include <glm/exponential.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/trigonometric.hpp>
 
@@ -15,7 +17,6 @@
 #include <cstdlib>
 #include <exception>
 #include <fstream>
-#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -26,8 +27,6 @@
 #include "core/Time.h"
 #include "core/Window.h"
 #include "render/Mesh.h"
-#include "render/Shader.h"
-#include "render/ShadowMap.h"
 #include "render/Skybox.h"
 #include "render/Texture.h"
 #include "scene/Camera.h"
@@ -97,75 +96,115 @@ CatmullRomSpline createTourPath() {
     }, true);
 }
 
-// Envia para os shaders de iluminação tudo o que é igual para todos os objetos
-// no quadro: câmera, sol, sombra, lanterna, luzes pontuais e neblina.
+// Dados compartilhados por todos os objetos no quadro: câmera, sol, lanterna,
+// luzes pontuais e neblina.
 struct FrameLighting {
     glm::mat4 view;
     glm::mat4 projection;
-    glm::mat4 lightSpace;
     glm::vec3 eyePosition;
     glm::vec3 eyeFront;
     SunLighting sun;
-    bool shadowsOn;
     bool spotlightOn;
     const std::vector<glm::vec3>* pointLights = nullptr;
 };
 
-void setFrameUniforms(const Shader& shader, const FrameLighting& frame) {
-    static constexpr const char* kPointPosUniforms[config::kMaxPointLights] = {
-        "uPointLightPositions[0]",
-        "uPointLightPositions[1]",
-        "uPointLightPositions[2]",
-        "uPointLightPositions[3]",
-    };
-    static constexpr const char* kPointColUniforms[config::kMaxPointLights] = {
-        "uPointLightColors[0]",
-        "uPointLightColors[1]",
-        "uPointLightColors[2]",
-        "uPointLightColors[3]",
-    };
-    shader.use();
-    shader.setMat4("uView", frame.view);
-    shader.setMat4("uProjection", frame.projection);
-    shader.setInt("uTexture", 0);     // cores na unidade 0
-    shader.setInt("uShadowMap", 1);   // mapa de sombras na unidade 1
-    shader.setVec3("uCameraPosition", frame.eyePosition);
+// Converte uma cor linear (do Config ou DayCycle) para o espaço exibido na tela.
+glm::vec3 toDisplayColor(const glm::vec3& linear) {
+    return glm::pow(glm::max(linear, glm::vec3(0.0f)), glm::vec3(1.0f / 2.2f));
+}
 
-    // Sol e luz ambiente, calculados a partir da elevação do sol
-    shader.setVec3("uSunDirection", frame.sun.direction);
-    shader.setVec3("uSunColor", frame.sun.sunColor);
-    shader.setVec3("uSkyAmbient", frame.sun.skyAmbient);
-    shader.setVec3("uGroundAmbient", frame.sun.groundAmbient);
-    shader.setFloat("uShininess", config::kShininess);
-    shader.setFloat("uSpecularStrength", config::kSpecularStrength);
+// Matriz que projeta a geometria da cena sobre o plano do chão (y = 0) na
+// direção da luz solar, produzindo sombras planas no pipeline fixo.
+glm::mat4 computePlanarShadowMatrix(const glm::vec3& sunDirection) {
+    float ly = std::max(sunDirection.y, 0.08f);
+    glm::mat4 shadow(1.0f);
+    shadow[1][0] = -sunDirection.x / ly;
+    shadow[1][1] = 0.0f;
+    shadow[1][2] = -sunDirection.z / ly;
+    return shadow;
+}
 
-    shader.setMat4("uLightSpaceMatrix", frame.lightSpace);
-    shader.setInt("uEnableShadows", frame.shadowsOn ? 1 : 0);
-    shader.setFloat("uShadowStrength", frame.sun.shadowStrength);
+// Configura iluminação e neblina do pipeline fixo. Espera que GL_MODELVIEW já
+// contenha frame.view para que as posições das luzes sejam transformadas para o
+// espaço da câmera.
+void setupFixedLightingAndFog(const FrameLighting& frame) {
+    glEnable(GL_LIGHTING);
 
-    // Lanterna: sai do olho e aponta para onde a câmera olha. Os ângulos vão
-    // como cossenos para o shader comparar direto com um produto escalar.
-    shader.setInt("uSpotEnabled", frame.spotlightOn ? 1 : 0);
-    shader.setVec3("uSpotPosition", frame.eyePosition);
-    shader.setVec3("uSpotDirection", frame.eyeFront);
-    shader.setVec3("uSpotColor", config::kSpotColor);
-    shader.setFloat("uSpotCutOff", std::cos(glm::radians(config::kSpotInnerAngle)));
-    shader.setFloat("uSpotOuterCutOff", std::cos(glm::radians(config::kSpotOuterAngle)));
+    // Luz ambiente global (média entre céu e chão).
+    glm::vec3 linearAmbient = 0.5f * (frame.sun.skyAmbient + frame.sun.groundAmbient);
+    glm::vec3 displayAmbient = toDisplayColor(linearAmbient);
+    float globalAmbient[4] = {displayAmbient.r, displayAmbient.g, displayAmbient.b, 1.0f};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, globalAmbient);
 
-    // Luzes pontuais internas (lampiões da Casa, Celeiro e Moinho)
+    float zeroColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+
+    // Sol (GL_LIGHT0): luz direcional (w = 0).
+    glEnable(GL_LIGHT0);
+    glm::vec3 displaySun =
+        glm::clamp(toDisplayColor(linearAmbient + frame.sun.sunColor) - displayAmbient,
+                   glm::vec3(0.0f), glm::vec3(1.0f));
+    float sunPos[4] = {frame.sun.direction.x, frame.sun.direction.y, frame.sun.direction.z, 0.0f};
+    float sunColor[4] = {displaySun.r, displaySun.g, displaySun.b, 1.0f};
+    glLightfv(GL_LIGHT0, GL_POSITION, sunPos);
+    glLightfv(GL_LIGHT0, GL_AMBIENT, zeroColor);
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, sunColor);
+    glLightfv(GL_LIGHT0, GL_SPECULAR, sunColor);
+
+    // Lanterna (GL_LIGHT1): holofote preso à câmera.
+    if (frame.spotlightOn) {
+        glEnable(GL_LIGHT1);
+        float spotPos[4] = {frame.eyePosition.x, frame.eyePosition.y, frame.eyePosition.z, 1.0f};
+        float spotDir[3] = {frame.eyeFront.x, frame.eyeFront.y, frame.eyeFront.z};
+        glm::vec3 spotRgb = toDisplayColor(config::kSpotColor) * 3.0f;
+        float spotColor[4] = {spotRgb.r, spotRgb.g, spotRgb.b, 1.0f};
+        glLightfv(GL_LIGHT1, GL_POSITION, spotPos);
+        glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, spotDir);
+        glLightf(GL_LIGHT1, GL_SPOT_CUTOFF, config::kSpotOuterAngle);
+        glLightf(GL_LIGHT1, GL_SPOT_EXPONENT, 24.0f);
+        glLightf(GL_LIGHT1, GL_CONSTANT_ATTENUATION, 1.0f);
+        glLightf(GL_LIGHT1, GL_LINEAR_ATTENUATION, 0.07f);
+        glLightf(GL_LIGHT1, GL_QUADRATIC_ATTENUATION, 0.017f);
+        glLightfv(GL_LIGHT1, GL_AMBIENT, zeroColor);
+        glLightfv(GL_LIGHT1, GL_DIFFUSE, spotColor);
+        glLightfv(GL_LIGHT1, GL_SPECULAR, spotColor);
+    } else {
+        glDisable(GL_LIGHT1);
+    }
+
+    // Luzes pontuais internas dos lampiões (GL_LIGHT2 .. GL_LIGHT5).
     int pointCount = frame.pointLights
                          ? std::min(static_cast<int>(frame.pointLights->size()),
                                     config::kMaxPointLights)
                          : 0;
-    shader.setInt("uPointLightCount", pointCount);
-    for (int i = 0; i < pointCount; i++) {
-        shader.setVec3(kPointPosUniforms[i], (*frame.pointLights)[static_cast<std::size_t>(i)]);
-        shader.setVec3(kPointColUniforms[i], config::kPointLightColor);
+    glm::vec3 pointRgb = toDisplayColor(config::kPointLightColor) * 2.2f;
+    float pointColor[4] = {pointRgb.r, pointRgb.g, pointRgb.b, 1.0f};
+    for (int i = 0; i < config::kMaxPointLights; i++) {
+        GLenum lightId = static_cast<GLenum>(GL_LIGHT2 + i);
+        if (i < pointCount) {
+            const glm::vec3& pos = (*frame.pointLights)[static_cast<std::size_t>(i)];
+            float lightPos[4] = {pos.x, pos.y, pos.z, 1.0f};
+            glEnable(lightId);
+            glLightfv(lightId, GL_POSITION, lightPos);
+            glLightfv(lightId, GL_AMBIENT, zeroColor);
+            glLightfv(lightId, GL_DIFFUSE, pointColor);
+            glLightfv(lightId, GL_SPECULAR, pointColor);
+            glLightf(lightId, GL_CONSTANT_ATTENUATION, 1.0f);
+            glLightf(lightId, GL_LINEAR_ATTENUATION, 0.28f);
+            glLightf(lightId, GL_QUADRATIC_ATTENUATION, 0.32f);
+            glLightf(lightId, GL_SPOT_CUTOFF, 180.0f);
+        } else {
+            glDisable(lightId);
+        }
     }
 
-    shader.setVec3("uFogColor", frame.sun.fogColor);
-    shader.setFloat("uFogStart", config::kFogStart);
-    shader.setFloat("uFogEnd", config::kFogEnd);
+    // Neblina linear (Aula 11).
+    glm::vec3 fogRgb = toDisplayColor(frame.sun.fogColor);
+    float fogColor[4] = {fogRgb.r, fogRgb.g, fogRgb.b, 1.0f};
+    glEnable(GL_FOG);
+    glFogi(GL_FOG_MODE, GL_LINEAR);
+    glFogf(GL_FOG_START, config::kFogStart);
+    glFogf(GL_FOG_END, config::kFogEnd);
+    glFogfv(GL_FOG_COLOR, fogColor);
 }
 
 // Opções da linha de comando, úteis para testar e para tirar fotos da cena:
@@ -242,55 +281,80 @@ std::string buildWindowTitle(int fps, bool tourActive, bool spotlightOn, bool wi
     return title;
 }
 
-void renderShadowPass(const ShadowMap& shadowMap, const Scene& scene, const Shader& shadowShader,
-                      const Shader& instancedShadowShader, const Shader& skinnedShadowShader,
-                      const glm::mat4& lightSpace, int fbWidth, int fbHeight) {
-    shadowMap.beginPass();
-    for (const Shader* shader : {&shadowShader, &instancedShadowShader, &skinnedShadowShader}) {
-        shader->use();
-        shader->setMat4("uLightSpaceMatrix", lightSpace);
-    }
-    // O chão não projeta sombra em nada (está embaixo de tudo).
-    scene.drawShadow(shadowShader, instancedShadowShader, skinnedShadowShader);
-    shadowMap.endPass(fbWidth, fbHeight);
-}
-
-void renderScenePass(const FrameLighting& frame, const Shader& basicShader,
-                     const Shader& instancedShader, const Shader& skinnedShader,
-                     const ShadowMap& shadowMap, const Mesh& ground, const Texture& groundTexture,
+void renderScenePass(const FrameLighting& frame, const Mesh& ground, const Texture& groundTexture,
                      const Scene& scene, const Skybox& skybox, bool wireframe) {
     // O fundo usa a cor da neblina (só aparece se o céu não carregar).
-    glm::vec3 clearColor = glm::pow(frame.sun.fogColor, glm::vec3(1.0f / 2.2f));
+    glm::vec3 clearColor = toDisplayColor(frame.sun.fogColor);
     glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
-    setFrameUniforms(basicShader, frame);
-    setFrameUniforms(instancedShader, frame);
-    setFrameUniforms(skinnedShader, frame);
-    shadowMap.bindDepthTexture(1);
+    // Céu desenhado primeiro, sem escrita no buffer de profundidade.
+    skybox.draw(frame.view, frame.projection, frame.sun.skyTint);
+
+    // Matrizes de câmera e iluminação do pipeline fixo.
+    glMatrixMode(GL_PROJECTION);
+    glLoadMatrixf(glm::value_ptr(frame.projection));
+    glMatrixMode(GL_MODELVIEW);
+    glLoadMatrixf(glm::value_ptr(frame.view));
+    setupFixedLightingAndFog(frame);
 
     // Wireframe: rasteriza só as arestas dos triângulos.
     if (wireframe) {
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     }
 
-    // Chão: já está na posição certa, então a matriz do modelo é a identidade.
-    basicShader.use();
-    basicShader.setMat4("uModel", glm::mat4(1.0f));
-    basicShader.setMat3("uNormalMatrix", glm::mat3(1.0f));
-    basicShader.setVec3("uMaterialColor", glm::vec3(1.0f));
-    basicShader.setInt("uUseTexture", 1);
-    basicShader.setFloat("uSpecularStrength", 0.0f);  // grama é fosca: sem brilho
-    groundTexture.bind(0);
+    // Chão: grama é fosca (sem brilho). Marca stencil = 1 para que as sombras
+    // planas sejam desenhadas apenas sobre o terreno.
+    const float noSpecular[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, noSpecular);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, 1, 0xFF);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    glEnable(GL_TEXTURE_2D);
+    groundTexture.bind();
     ground.draw();
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_STENCIL_TEST);
+
+    // Sombras planas projetadas sobre o chão. O stencil impede que sombras
+    // sobrepostas escureçam o mesmo pixel duas vezes.
+    if (frame.sun.shadowStrength > 0.0f && !wireframe) {
+        glEnable(GL_STENCIL_TEST);
+        glStencilFunc(GL_EQUAL, 1, 0xFF);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        glDisable(GL_LIGHTING);
+        glDisable(GL_TEXTURE_2D);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-2.0f, -2.0f);
+
+        float shadowAlpha = 0.42f * frame.sun.shadowStrength;
+        glColor4f(0.0f, 0.0f, 0.0f, shadowAlpha);
+        glPushMatrix();
+        glMultMatrixf(glm::value_ptr(computePlanarShadowMatrix(frame.sun.direction)));
+        scene.drawGeometry();
+        glPopMatrix();
+
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDisable(GL_BLEND);
+        glDisable(GL_STENCIL_TEST);
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        glEnable(GL_LIGHTING);
+    }
 
     // Construções, cercas, plantas e animais do scene.txt
-    basicShader.setFloat("uSpecularStrength", config::kSpecularStrength);
-    scene.draw(basicShader, instancedShader, skinnedShader);
+    const float sceneSpecular[4] = {config::kSpecularStrength, config::kSpecularStrength,
+                                    config::kSpecularStrength, 1.0f};
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, sceneSpecular);
+    scene.draw();
 
-    // O céu volta a ser preenchido; ele vai por último e só aparece onde nada foi desenhado.
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    skybox.draw(frame.view, frame.projection, frame.sun.skyTint);
 }
 
 }  // namespace
@@ -308,21 +372,18 @@ int main(int argc, char** argv) {
         // Teste de profundidade: o que está mais perto esconde o que está atrás.
         glEnable(GL_DEPTH_TEST);
 
-        Shader basicShader(projectPath("shaders/basic.vert"), projectPath("shaders/basic.frag"));
-        // Objetos estáticos em lote: mesmo fragment shader, matriz de modelo por instância.
-        Shader instancedShader(projectPath("shaders/instanced.vert"),
-                               projectPath("shaders/basic.frag"));
-        // Animais animados: mesmo fragment shader, vertex shader com ossos (etapa 9).
-        Shader skinnedShader(projectPath("shaders/skinned.vert"), projectPath("shaders/basic.frag"));
-        // Passo de sombra: só profundidade, estático, instanciado e com ossos.
-        Shader shadowShader(projectPath("shaders/shadow.vert"), projectPath("shaders/shadow.frag"));
-        Shader instancedShadowShader(projectPath("shaders/shadow_instanced.vert"),
-                                     projectPath("shaders/shadow.frag"));
-        Shader skinnedShadowShader(projectPath("shaders/shadow_skinned.vert"),
-                                   projectPath("shaders/shadow.frag"));
-        ShadowMap shadowMap(config::kShadowMapSize);
+        // Estado base do pipeline fixo: renormaliza normais escaladas, usa cor por
+        // vértice como ambiente/difusa e separa o brilho especular da textura.
+        glEnable(GL_NORMALIZE);
+        glEnable(GL_COLOR_MATERIAL);
+        glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+        glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);
+        glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR);
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, config::kShininess);
 
-        Mesh ground = Mesh::createPlane(config::kTerrainSize, config::kGroundTextureTile);
+        Mesh ground = Mesh::createGridPlane(config::kTerrainSize, config::kGroundTextureTile,
+                                            config::kGroundGridDivisions);
         Texture groundTexture;
         std::string groundTexturePath = projectPath(config::kGroundTexture);
         if (!groundTexture.loadFromFile(groundTexturePath)) {
@@ -445,19 +506,9 @@ int main(int argc, char** argv) {
             int fbWidth = 0;
             int fbHeight = 0;
             window.framebufferSize(fbWidth, fbHeight);
+            glViewport(0, 0, fbWidth, fbHeight);
 
-            // 3a. Passo de sombra: profundidade vista do sol, num FBO próprio.
-            //     Com o sol abaixo do horizonte não há sombra, e o passo é pulado.
-            frame.lightSpace = ShadowMap::computeLightSpaceMatrix(frame.sun.direction);
-            frame.shadowsOn = frame.sun.shadowStrength > 0.0f;
-            if (frame.shadowsOn) {
-                renderShadowPass(shadowMap, scene, shadowShader, instancedShadowShader,
-                                 skinnedShadowShader, frame.lightSpace, fbWidth, fbHeight);
-            }
-
-            // 3b. Cena vista pela câmera: cenário, animais e, por último, o céu.
-            renderScenePass(frame, basicShader, instancedShader, skinnedShader, shadowMap, ground,
-                            groundTexture, scene, skybox, wireframe);
+            renderScenePass(frame, ground, groundTexture, scene, skybox, wireframe);
 
             framesRendered++;
             if (!options.screenshotPath.empty() && framesRendered >= 3) {

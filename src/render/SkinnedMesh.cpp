@@ -1,67 +1,78 @@
 #include "render/SkinnedMesh.h"
 
-#include <glad/gl.h>
+#include <glm/mat3x3.hpp>
 
 #include <cstddef>
 
-namespace {
-
-void setFloatAttribute(unsigned int location, int count, std::size_t offset) {
-    glEnableVertexAttribArray(location);
-    glVertexAttribPointer(location, count, GL_FLOAT, GL_FALSE, sizeof(SkinnedVertex),
-                          reinterpret_cast<void*>(offset));
-}
-
-}  // namespace
+#include "render/GL.h"
 
 SkinnedMesh::SkinnedMesh(const std::vector<SkinnedVertex>& vertices,
                          const std::vector<unsigned int>& indices)
-    : indexCount_(static_cast<int>(indices.size())) {
-    glGenVertexArrays(1, &vao_);
-    glGenBuffers(1, &vbo_);
-    glGenBuffers(1, &ebo_);
+    : vertices_(vertices),
+      indices_(indices),
+      skinnedPositions_(vertices.size()),
+      skinnedNormals_(vertices.size()) {}
 
-    glBindVertexArray(vao_);
-
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(SkinnedVertex), vertices.data(),
-                 GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(),
-                 GL_STATIC_DRAW);
-
-    setFloatAttribute(0, 3, offsetof(SkinnedVertex, position));
-    setFloatAttribute(1, 3, offsetof(SkinnedVertex, normal));
-    setFloatAttribute(2, 2, offsetof(SkinnedVertex, texCoord));
-    setFloatAttribute(3, 3, offsetof(SkinnedVertex, color));
-
-    // Os ids dos ossos são inteiros: glVertexAttribIPointer os entrega ao
-    // shader como ivec4. Com glVertexAttribPointer eles virariam float.
-    glEnableVertexAttribArray(4);
-    glVertexAttribIPointer(4, 4, GL_INT, sizeof(SkinnedVertex),
-                           reinterpret_cast<void*>(offsetof(SkinnedVertex, boneIds)));
-    setFloatAttribute(5, 4, offsetof(SkinnedVertex, boneWeights));
-
-    glBindVertexArray(0);
+void SkinnedMesh::computeSkinning(const std::vector<glm::mat4>& boneMatrices,
+                                  bool computeNormals) const {
+    const int maxBones = static_cast<int>(boneMatrices.size());
+    for (std::size_t v = 0; v < vertices_.size(); v++) {
+        const SkinnedVertex& src = vertices_[v];
+        glm::mat4 skin(0.0f);
+        float totalWeight = 0.0f;
+        for (int i = 0; i < 4; i++) {
+            int id = src.boneIds[i];
+            if (id >= 0 && id < maxBones) {
+                skin += boneMatrices[static_cast<std::size_t>(id)] * src.boneWeights[i];
+                totalWeight += src.boneWeights[i];
+            }
+        }
+        if (totalWeight <= 0.0f) {
+            skin = glm::mat4(1.0f);
+        }
+        skinnedPositions_[v] = glm::vec3(skin * glm::vec4(src.position, 1.0f));
+        if (computeNormals) {
+            skinnedNormals_[v] = glm::mat3(skin) * src.normal;
+        }
+    }
 }
 
-SkinnedMesh::SkinnedMesh(SkinnedMesh&& other) noexcept
-    : vao_(other.vao_), vbo_(other.vbo_), ebo_(other.ebo_), indexCount_(other.indexCount_) {
-    other.vao_ = 0;
-    other.vbo_ = 0;
-    other.ebo_ = 0;
-    other.indexCount_ = 0;
+void SkinnedMesh::draw(const std::vector<glm::mat4>& boneMatrices) const {
+    if (vertices_.empty() || indices_.empty()) {
+        return;
+    }
+
+    computeSkinning(boneMatrices, true);
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_NORMAL_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+
+    glVertexPointer(3, GL_FLOAT, 0, skinnedPositions_.data());
+    glNormalPointer(GL_FLOAT, 0, skinnedNormals_.data());
+    glTexCoordPointer(2, GL_FLOAT, sizeof(SkinnedVertex), &vertices_[0].texCoord);
+    glColorPointer(3, GL_FLOAT, sizeof(SkinnedVertex), &vertices_[0].color);
+
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices_.size()), GL_UNSIGNED_INT,
+                   indices_.data());
+
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
 }
 
-SkinnedMesh::~SkinnedMesh() {
-    glDeleteBuffers(1, &ebo_);
-    glDeleteBuffers(1, &vbo_);
-    glDeleteVertexArrays(1, &vao_);
-}
+void SkinnedMesh::drawGeometry(const std::vector<glm::mat4>& boneMatrices) const {
+    if (vertices_.empty() || indices_.empty()) {
+        return;
+    }
 
-void SkinnedMesh::draw() const {
-    glBindVertexArray(vao_);
-    glDrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr);
-    glBindVertexArray(0);
+    computeSkinning(boneMatrices, false);
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(3, GL_FLOAT, 0, skinnedPositions_.data());
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices_.size()), GL_UNSIGNED_INT,
+                   indices_.data());
+    glDisableClientState(GL_VERTEX_ARRAY);
 }

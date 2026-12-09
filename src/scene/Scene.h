@@ -12,7 +12,6 @@
 #include "scene/Entity.h"
 
 class Model;
-class Shader;
 class SkinnedModel;
 
 // Alvo atual na mira do jogador para interação com a tecla E (animal ou porta).
@@ -33,16 +32,11 @@ public:
     // Avança portas e animais (reação, passeio, separação e bloqueio por paredes).
     void update(float deltaTime);
 
-    // Desenha os objetos estáticos em lotes com instancedShader (instanced.vert),
-    // portas articuladas e animais estáticos de reserva com staticShader (basic.vert)
-    // e animais animados com skinnedShader (skinned.vert).
-    void draw(const Shader& staticShader, const Shader& instancedShader,
-              const Shader& skinnedShader) const;
+    // Desenha os objetos estáticos, portas articuladas e animais no pipeline fixo.
+    void draw() const;
 
-    // Passo de sombra: mesma divisão por shader, mas só a profundidade
-    // (shadow.vert, shadow_instanced.vert e shadow_skinned.vert, com uLightSpaceMatrix).
-    void drawShadow(const Shader& staticShadowShader, const Shader& instancedShadowShader,
-                    const Shader& skinnedShadowShader) const;
+    // Desenha apenas a geometria dos objetos, portas e animais (sombras planas).
+    void drawGeometry() const;
 
     // Todos os círculos de colisão da cena (estáticos + portas fechadas + animais).
     const std::vector<Circle>& collisionCircles() const;
@@ -56,24 +50,6 @@ public:
     const std::vector<glm::vec3>& pointLightPositions() const { return pointLightPositions_; }
 
 private:
-    // Lote de objetos estáticos que compartilham o mesmo Model, com um único VBO
-    // contendo todas as matrizes de modelo para desenho instanciado (RAII, somente movimento).
-    struct InstancedBatch {
-        std::shared_ptr<const Model> model;
-        unsigned int instanceVbo = 0;
-        int instanceCount = 0;
-
-        InstancedBatch() = default;
-        InstancedBatch(std::shared_ptr<const Model> model, unsigned int instanceVbo,
-                       int instanceCount);
-        ~InstancedBatch();
-
-        InstancedBatch(const InstancedBatch&) = delete;
-        InstancedBatch& operator=(const InstancedBatch&) = delete;
-        InstancedBatch(InstancedBatch&& other) noexcept;
-        InstancedBatch& operator=(InstancedBatch&& other) noexcept;
-    };
-
     // Preenche out com os obstáculos estáticos e as portas que ainda bloqueiam passagem.
     void fillWorldObstacles(std::vector<Circle>& out) const;
 
@@ -83,7 +59,6 @@ private:
     std::shared_ptr<const SkinnedModel> getSkinnedModel(const std::string& relativePath);
 
     std::vector<std::unique_ptr<Entity>> objects_;  // cenário estático (tipo "objeto")
-    std::vector<InstancedBatch> instancedBatches_;  // objetos agrupados por modelo na GPU
     std::vector<std::unique_ptr<Door>> doors_;      // portas articuladas (tipo "porta")
     std::vector<std::unique_ptr<Animal>> animals_;
     std::vector<glm::vec3> pointLightPositions_;    // luzes pontuais dos lampiões internos

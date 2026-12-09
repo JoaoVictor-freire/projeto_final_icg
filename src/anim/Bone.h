@@ -9,7 +9,7 @@
 
 struct aiNodeAnim;
 
-// Osso usado pela malha: posição no vetor de matrizes do shader e matriz
+// Osso usado pela malha: posição no vetor de matrizes de ossos e matriz
 // "offset", que leva o vértice do espaço da malha para o espaço do osso
 // (na pose de repouso).
 struct BoneInfo {

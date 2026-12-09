@@ -40,11 +40,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(glfw)
 
-# GLAD 2.0.8: carrega as funções do OpenGL 3.3 Core.
-# Os arquivos já gerados ficam em external/glad (ver external/glad/README.md),
-# então ninguém da equipe precisa de Python para compilar.
-add_library(glad STATIC external/glad/src/gl.c)
-target_include_directories(glad PUBLIC external/glad/include)
+# OpenGL do sistema: fornece as funções do pipeline fixo (OpenGL 2.1).
+find_package(OpenGL REQUIRED)
 
 # GLM 1.0.1: vetores e matrizes. É só de cabeçalhos, então basta baixar e
 # apontar a pasta de includes. SOURCE_SUBDIR aponta para uma pasta que não
@@ -140,8 +137,6 @@ add_executable(fazenda
   src/core/Input.cpp
   src/core/Time.cpp
   src/render/AssimpMaterial.cpp
-  src/render/Shader.cpp
-  src/render/ShadowMap.cpp
   src/render/Texture.cpp
   src/render/Mesh.cpp
   src/render/Model.cpp
@@ -160,11 +155,9 @@ add_executable(fazenda
   src/scene/Wander.cpp
 )
 target_include_directories(fazenda PRIVATE src)
-target_link_libraries(fazenda PRIVATE glfw glad glm stb assimp miniaudio)
+target_link_libraries(fazenda PRIVATE glfw OpenGL::GL glm stb assimp miniaudio)
 target_compile_definitions(fazenda PRIVATE
-  # O GLFW não inclui os cabeçalhos OpenGL do sistema; quem fornece as funções é o GLAD.
-  GLFW_INCLUDE_NONE
-  # Pasta do projeto, para o programa achar shaders/ e assets/ de qualquer lugar.
+  # Pasta do projeto, para o programa achar assets/ de qualquer lugar.
   FAZENDA_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
