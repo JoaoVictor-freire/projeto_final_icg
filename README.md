@@ -7,6 +7,10 @@ Fazenda 3D low poly em C++17 e OpenGL 2.1 (pipeline fixo), percorrida com WASD e
 | Curral com animais animados e sombras planas | Noite com lanterna Spotlight (`J` + `F`) |
 | --- | --- |
 | ![Curral com animais animados](docs/fazenda-curral.jpg) | ![Cena noturna com lanterna Spotlight](docs/fazenda-noite-lanterna.jpg) |
+| **Porta da casa aberta com `E`** | **Interior da casa à noite, iluminado pelo lampião (Point Light)** |
+| ![Porta da casa aberta, com o interior à mostra](docs/fazenda-porta-aberta.jpg) | ![Quarto da casa à noite com cama, tapete e mesa](docs/fazenda-interior-noite.jpg) |
+| **Pôr do sol com sombras longas (`J`)** | **Modo wireframe (`V`)** |
+| ![Fazenda no pôr do sol com sombras planas compridas](docs/fazenda-por-do-sol.jpg) | ![Animais e casa desenhados só com as arestas dos triângulos](docs/fazenda-wireframe.jpg) |
 
 ## Vídeo de demonstração
 
