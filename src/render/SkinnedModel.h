@@ -1,5 +1,6 @@
 #pragma once
 
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 #include <memory>
@@ -9,25 +10,22 @@
 #include "anim/Animation.h"
 #include "render/SkinnedMesh.h"
 
-class Shader;
 class Texture;
 
 // Modelo com esqueleto e animações (os FBX dos animais). Diferente de Model,
 // é lido sem aiProcess_PreTransformVertices: os vértices ficam no espaço da
-// malha e quem os leva para a pose certa são as matrizes dos ossos.
+// malha e quem os leva para a pose certa são as matrizes dos ossos (skinning na CPU).
 class SkinnedModel {
 public:
     // Carrega o arquivo. Se falhar (ou se ele não tiver ossos), isLoaded()
     // fica false e quem chamou deve usar um Model estático no lugar.
     explicit SkinnedModel(const std::string& path);
 
-    // Desenha todas as partes. O shader (skinned.vert) já deve estar ativo,
-    // com uModel, uView, uProjection e uBoneMatrices definidas.
-    void draw(const Shader& shader) const;
+    // Desenha todas as partes deformadas pelas matrizes dos ossos na matriz GL_MODELVIEW atual.
+    void draw(const std::vector<glm::mat4>& boneMatrices) const;
 
-    // Só os triângulos, sem material nem textura: usado no passo de sombra,
-    // em que apenas a profundidade importa.
-    void drawGeometry() const;
+    // Só os triângulos deformados, sem material nem textura: usado na projeção de sombras.
+    void drawGeometry(const std::vector<glm::mat4>& boneMatrices) const;
 
     bool isLoaded() const { return loaded_; }
 

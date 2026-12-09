@@ -4,6 +4,7 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <glm/common.hpp>
+#include <glm/exponential.hpp>
 #include <glm/mat4x4.hpp>
 
 #include <cstdio>
@@ -11,7 +12,7 @@
 
 #include "anim/Animator.h"
 #include "render/AssimpMaterial.h"
-#include "render/Shader.h"
+#include "render/GL.h"
 #include "render/Texture.h"
 
 namespace {
@@ -26,22 +27,22 @@ SkinnedModel::SkinnedModel(const std::string& path) {
     loaded_ = loadFromFile(path);
 }
 
-void SkinnedModel::draw(const Shader& shader) const {
+void SkinnedModel::draw(const std::vector<glm::mat4>& boneMatrices) const {
     for (const Part& part : parts_) {
-        shader.setVec3("uMaterialColor", part.color);
         if (part.texture) {
-            part.texture->bind(0);
-            shader.setInt("uUseTexture", 1);
+            glEnable(GL_TEXTURE_2D);
+            part.texture->bind();
         } else {
-            shader.setInt("uUseTexture", 0);
+            glDisable(GL_TEXTURE_2D);
         }
-        part.mesh.draw();
+        part.mesh.draw(boneMatrices);
     }
+    glDisable(GL_TEXTURE_2D);
 }
 
-void SkinnedModel::drawGeometry() const {
+void SkinnedModel::drawGeometry(const std::vector<glm::mat4>& boneMatrices) const {
     for (const Part& part : parts_) {
-        part.mesh.draw();
+        part.mesh.drawGeometry(boneMatrices);
     }
 }
 
@@ -52,7 +53,7 @@ bool SkinnedModel::loadFromFile(const std::string& path) {
         aiProcess_Triangulate |
         aiProcess_GenNormals |
         aiProcess_JoinIdenticalVertices |
-        aiProcess_LimitBoneWeights);  // no máximo 4 ossos por vértice (o tamanho de aBoneIds)
+        aiProcess_LimitBoneWeights);  // no máximo 4 ossos por vértice (o tamanho de boneIds)
     if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode) {
         std::fprintf(stderr, "Aviso: não foi possível carregar o modelo animado %s (%s).\n",
                      path.c_str(), importer.GetErrorString());
@@ -79,6 +80,8 @@ bool SkinnedModel::loadFromFile(const std::string& path) {
 
     for (unsigned int m = 0; m < scene->mNumMeshes; m++) {
         const aiMesh* mesh = scene->mMeshes[m];
+        const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
+        const glm::vec3 partColor = readMaterialColor(material);
         std::vector<VertexBones> vertexBones = readVertexBones(mesh, animation_.bones);
 
         std::vector<SkinnedVertex> vertices;
@@ -94,6 +97,10 @@ bool SkinnedModel::loadFromFile(const std::string& path) {
                 const aiColor4D& c = mesh->mColors[0][i];
                 vertex.color = glm::vec3(c.r, c.g, c.b);
             }
+            // Combina a cor do material na cor do vértice e ajusta para o espaço
+            // de tela do pipeline fixo (GL_COLOR_MATERIAL + GL_MODULATE).
+            vertex.color = glm::pow(glm::max(vertex.color * partColor, glm::vec3(0.0f)),
+                                    glm::vec3(1.0f / 2.2f));
             vertex.boneIds = vertexBones[i].ids;
             vertex.boneWeights = vertexBones[i].weights;
             vertices.push_back(vertex);
@@ -114,8 +121,7 @@ bool SkinnedModel::loadFromFile(const std::string& path) {
             indices.insert(indices.end(), {face.mIndices[0], face.mIndices[1], face.mIndices[2]});
         }
 
-        const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-        parts_.push_back({SkinnedMesh(vertices, indices), readMaterialColor(material),
+        parts_.push_back({SkinnedMesh(vertices, indices), partColor,
                           readMaterialTexture(scene, material, modelDir, textureCache)});
     }
 

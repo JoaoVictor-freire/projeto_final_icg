@@ -1,6 +1,7 @@
 #include "scene/Animal.h"
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +10,7 @@
 #include <utility>
 
 #include "Config.h"
-#include "render/Shader.h"
+#include "render/GL.h"
 #include "render/SkinnedModel.h"
 #include "scene/Interaction.h"
 
@@ -178,22 +179,24 @@ void Animal::updateAnimation(float deltaTime) {
     animator_.update(deltaTime);
 }
 
-void Animal::draw(const Shader& shader) const {
+void Animal::draw() const {
     if (!isAnimated()) {
-        Entity::draw(shader);
+        Entity::draw();
         return;
     }
-    setTransformUniforms(shader);
-    shader.setMat4Array("uBoneMatrices", animator_.finalBoneMatrices());
-    skinnedModel_->draw(shader);
+    glPushMatrix();
+    glMultMatrixf(glm::value_ptr(modelMatrix()));
+    skinnedModel_->draw(animator_.finalBoneMatrices());
+    glPopMatrix();
 }
 
-void Animal::drawDepth(const Shader& shader) const {
+void Animal::drawGeometry() const {
     if (!isAnimated()) {
-        Entity::drawDepth(shader);
+        Entity::drawGeometry();
         return;
     }
-    shader.setMat4("uModel", modelMatrix());
-    shader.setMat4Array("uBoneMatrices", animator_.finalBoneMatrices());
-    skinnedModel_->drawGeometry();
+    glPushMatrix();
+    glMultMatrixf(glm::value_ptr(modelMatrix()));
+    skinnedModel_->drawGeometry(animator_.finalBoneMatrices());
+    glPopMatrix();
 }

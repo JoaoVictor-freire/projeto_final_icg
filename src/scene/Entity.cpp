@@ -1,13 +1,14 @@
 #include "scene/Entity.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <cmath>
 #include <utility>
 
 #include "Config.h"
+#include "render/GL.h"
 #include "render/Model.h"
-#include "render/Shader.h"
 
 Entity::Entity(std::shared_ptr<const Model> model, const glm::vec3& position,
                float rotationYDegrees, float scale)
@@ -39,28 +40,24 @@ glm::mat4 Entity::modelMatrix() const {
     return matrix;
 }
 
-void Entity::draw(const Shader& shader) const {
+void Entity::draw() const {
     if (!model_) {
         return;
     }
-    setTransformUniforms(shader);
-    model_->draw(shader);
+    glPushMatrix();
+    glMultMatrixf(glm::value_ptr(modelMatrix()));
+    model_->draw();
+    glPopMatrix();
 }
 
-void Entity::drawDepth(const Shader& shader) const {
+void Entity::drawGeometry() const {
     if (!model_) {
         return;
     }
-    shader.setMat4("uModel", modelMatrix());
+    glPushMatrix();
+    glMultMatrixf(glm::value_ptr(modelMatrix()));
     model_->drawGeometry();
-}
-
-void Entity::setTransformUniforms(const Shader& shader) const {
-    glm::mat4 model = modelMatrix();
-    shader.setMat4("uModel", model);
-    // Matriz normal: a inversa transposta da parte 3x3 da matriz do modelo.
-    // Mantém as normais perpendiculares às faces mesmo com escala.
-    shader.setMat3("uNormalMatrix", glm::transpose(glm::inverse(glm::mat3(model))));
+    glPopMatrix();
 }
 
 std::vector<Circle> Entity::collisionCircles() const {

@@ -6,7 +6,7 @@
 
 #include "anim/Animation.h"
 
-// Tamanho do vetor uBoneMatrices em shaders/skinned.vert.
+// Número máximo de ossos suportado por um esqueleto animado.
 constexpr int kMaxBones = 100;
 
 // Toca um clipe de um esqueleto e calcula, a cada quadro, a matriz final de

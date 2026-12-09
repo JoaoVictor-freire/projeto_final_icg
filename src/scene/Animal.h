@@ -31,10 +31,10 @@ public:
     // Avança o estado do animal (reação ou passeio autônomo) e a animação.
     void update(float deltaTime);
 
-    // Animado: o shader deve ser o skinned.vert. Sem animação: basic.vert.
-    void draw(const Shader& shader) const override;
-    // Sombra: animado usa shadow_skinned.vert (com os ossos); sem animação, shadow.vert.
-    void drawDepth(const Shader& shader) const override;
+    // Desenha o modelo animado (skinning na CPU) ou o modelo estático de reserva.
+    void draw() const override;
+    // Só a geometria na pose atual: usado na projeção de sombras planas.
+    void drawGeometry() const override;
     bool isAnimated() const { return skinnedModel_ != nullptr; }
 
     const std::string& name() const { return name_; }

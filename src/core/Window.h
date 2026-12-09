@@ -4,8 +4,7 @@
 
 struct GLFWwindow;
 
-// Janela do programa. Cria o contexto OpenGL 3.3 Core com o GLFW
-// e carrega as funções do OpenGL com o GLAD.
+// Janela do programa. Cria o contexto OpenGL 2.1 (pipeline fixo) com o GLFW.
 class Window {
 public:
     // Lança std::runtime_error se não conseguir criar a janela ou o contexto.

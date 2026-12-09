@@ -4,13 +4,14 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <glm/common.hpp>
+#include <glm/exponential.hpp>
 
 #include <cstdio>
 #include <limits>
 
 #include "Config.h"
 #include "render/AssimpMaterial.h"
-#include "render/Shader.h"
+#include "render/GL.h"
 #include "render/Texture.h"
 
 namespace {
@@ -28,41 +29,22 @@ Model::Model(const std::string& path) {
     }
 }
 
-void Model::draw(const Shader& shader) const {
+void Model::draw() const {
     for (const Part& part : parts_) {
-        shader.setVec3("uMaterialColor", part.color);
         if (part.texture) {
-            part.texture->bind(0);
-            shader.setInt("uUseTexture", 1);
+            glEnable(GL_TEXTURE_2D);
+            part.texture->bind();
         } else {
-            shader.setInt("uUseTexture", 0);
+            glDisable(GL_TEXTURE_2D);
         }
         part.mesh.draw();
     }
-}
-
-void Model::drawInstanced(const Shader& shader, unsigned int instanceVbo, int instanceCount) const {
-    for (const Part& part : parts_) {
-        shader.setVec3("uMaterialColor", part.color);
-        if (part.texture) {
-            part.texture->bind(0);
-            shader.setInt("uUseTexture", 1);
-        } else {
-            shader.setInt("uUseTexture", 0);
-        }
-        part.mesh.drawInstanced(instanceVbo, instanceCount);
-    }
+    glDisable(GL_TEXTURE_2D);
 }
 
 void Model::drawGeometry() const {
     for (const Part& part : parts_) {
-        part.mesh.draw();
-    }
-}
-
-void Model::drawGeometryInstanced(unsigned int instanceVbo, int instanceCount) const {
-    for (const Part& part : parts_) {
-        part.mesh.drawInstanced(instanceVbo, instanceCount);
+        part.mesh.drawGeometry();
     }
 }
 
@@ -88,6 +70,8 @@ bool Model::loadFromFile(const std::string& path) {
 
     for (unsigned int m = 0; m < scene->mNumMeshes; m++) {
         const aiMesh* mesh = scene->mMeshes[m];
+        const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
+        const glm::vec3 partColor = readMaterialColor(material);
 
         std::vector<Vertex> vertices;
         vertices.reserve(mesh->mNumVertices);
@@ -102,6 +86,10 @@ bool Model::loadFromFile(const std::string& path) {
                 const aiColor4D& c = mesh->mColors[0][i];
                 vertex.color = glm::vec3(c.r, c.g, c.b);
             }
+            // Combina a cor do material na cor do vértice e ajusta para o espaço
+            // de tela do pipeline fixo (GL_COLOR_MATERIAL + GL_MODULATE).
+            vertex.color = glm::pow(glm::max(vertex.color * partColor, glm::vec3(0.0f)),
+                                    glm::vec3(1.0f / 2.2f));
             vertices.push_back(vertex);
 
             boundsMin_ = glm::min(boundsMin_, vertex.position);
@@ -120,8 +108,7 @@ bool Model::loadFromFile(const std::string& path) {
             indices.insert(indices.end(), {face.mIndices[0], face.mIndices[1], face.mIndices[2]});
         }
 
-        const aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-        parts_.push_back({Mesh(vertices, indices), readMaterialColor(material),
+        parts_.push_back({Mesh(vertices, indices), partColor,
                           readMaterialTexture(scene, material, modelDir, textureCache)});
     }
 
@@ -133,7 +120,30 @@ bool Model::loadFromFile(const std::string& path) {
 
 void Model::createFallbackCube() {
     parts_.clear();
-    parts_.push_back({Mesh::createCube(), config::kMissingModelColor, nullptr});
+
+    std::vector<Vertex> vertices;
+    std::vector<unsigned int> indices;
+
+    // Acrescenta uma face quadrada já tingida com a cor de modelo ausente,
+    // pois Mesh::draw() usa GL_COLOR_ARRAY.
+    auto addFace = [&](const glm::vec3& normal, const glm::vec3 (&corners)[4]) {
+        unsigned int first = static_cast<unsigned int>(vertices.size());
+        const glm::vec2 uvs[4] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
+        for (int i = 0; i < 4; i++) {
+            vertices.push_back({corners[i], normal, uvs[i], config::kMissingModelColor});
+        }
+        indices.insert(indices.end(), {first, first + 1, first + 2, first + 2, first + 3, first});
+    };
+
+    const float h = 0.5f;  // metade do lado
+    addFace({0, 1, 0}, {{-h, 1, h}, {h, 1, h}, {h, 1, -h}, {-h, 1, -h}});      // cima
+    addFace({0, -1, 0}, {{-h, 0, -h}, {h, 0, -h}, {h, 0, h}, {-h, 0, h}});     // baixo
+    addFace({0, 0, 1}, {{-h, 0, h}, {h, 0, h}, {h, 1, h}, {-h, 1, h}});        // frente (+Z)
+    addFace({0, 0, -1}, {{h, 0, -h}, {-h, 0, -h}, {-h, 1, -h}, {h, 1, -h}});   // trás (-Z)
+    addFace({1, 0, 0}, {{h, 0, h}, {h, 0, -h}, {h, 1, -h}, {h, 1, h}});        // direita (+X)
+    addFace({-1, 0, 0}, {{-h, 0, -h}, {-h, 0, h}, {-h, 1, h}, {-h, 1, -h}});   // esquerda (-X)
+
+    parts_.push_back({Mesh(vertices, indices), config::kMissingModelColor, nullptr});
     boundsMin_ = glm::vec3(-0.5f, 0.0f, -0.5f);
     boundsMax_ = glm::vec3(0.5f, 1.0f, 0.5f);
 }

@@ -6,13 +6,13 @@ Dec 4, 2026 · @João Victor
 
 Construir em C++ uma fazenda 3D low poly, percorrida com WASD e mouse, onde o usuário interage com animais. É o projeto de uma equipe para a disciplina de Introdução à Computação Gráfica.
 
-**Premissas a confirmar com a disciplina:** C++17 e OpenGL 3.3 Core com shaders, sem `glBegin`/`glEnd`.
+**Premissas da disciplina:** C++17 e OpenGL 2.1 com pipeline fixo, usando vertex arrays (`glDrawElements`).
 
 | Necessidade | Ferramenta |
 | --- | --- |
 | Build | CMake 3.16+ com FetchContent |
 | Janela e entrada | GLFW |
-| Funções OpenGL | GLAD (3.3 Core) |
+| OpenGL | OpenGL 2.1 do sistema (pipeline fixo, via `src/render/GL.h`) |
 | Matemática | GLM |
 | Modelos | Assimp |
 | Texturas | stb\_image |
@@ -32,11 +32,10 @@ fazenda/
   src/
     main.cpp
     core/      Window, Input, Time
-    render/    Shader, Texture, Mesh, Model, Skybox
+    render/    GL.h, Texture, Mesh, Model, SkinnedMesh, SkinnedModel, Skybox
     scene/     Camera, Entity, Animal, Scene
     audio/     AudioSystem
     anim/      Animator, Bone (etapa opcional)
-  shaders/     basic, skybox, skinned (.vert/.frag)
   assets/      models/ textures/ sounds/
 ```
 
@@ -60,7 +59,7 @@ Os valores abaixo são pontos de partida e devem ficar em constantes fáceis de 
 | Reação | Vira para a câmera, toca o som e pula por 1 s; ignora novo E nesse período |
 | Aviso | Título da janela mostra "E: interagir com \<animal>" |
 | Passeio | Animais alternam parado e andando dentro de uma área própria |
-| Iluminação | Phong ou Blinn-Phong com uma luz direcional (sol) e luz ambiente |
+| Iluminação | Iluminação do pipeline fixo (Gouraud por vértice) com luz direcional (sol), luz ambiente, lanterna spotlight e luzes pontuais |
 | Materiais | Suporte a textura, cor de material e cor por vértice |
 | Cenário | Chão com textura repetida, skybox, celeiro, cercas, árvores e plantações |
 | Desempenho | Meta de 60 FPS; cada modelo é carregado uma única vez |
@@ -91,7 +90,7 @@ Implementar na ordem; cada etapa deve compilar e rodar antes da próxima.
 | Etapa | Entrega | Aceite |
 | --- | --- | --- |
 | 1 | CMake, janela e loop | Janela abre com cor de fundo e fecha com Esc |
-| 2 | Shaders, câmera e chão | WASD e mouse funcionam sobre o chão texturizado |
+| 2 | Câmera e chão | WASD e mouse funcionam sobre o chão texturizado |
 | 3 | Carregamento com Assimp | Um modelo aparece com cor ou textura correta; cubo se faltar |
 | 4 | Cena por arquivo e skybox | Editar `scene.txt` muda a fazenda sem recompilar |
 | 5 | Iluminação | Faces voltadas para o sol ficam mais claras |

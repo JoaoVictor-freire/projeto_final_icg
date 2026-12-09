@@ -1,6 +1,6 @@
 #include "render/Texture.h"
 
-#include <glad/gl.h>
+#include "render/GL.h"
 
 // Esta definição faz o stb_image incluir o código das funções aqui,
 // e não só as declarações. Deve aparecer em um único .cpp do projeto.
@@ -21,13 +21,13 @@ Texture::~Texture() {
 // - O último argumento (4) pede sempre 4 canais (RGBA): assim qualquer
 //   arquivo chega no mesmo formato.
 
-bool Texture::loadFromFile(const std::string& path) {
+bool Texture::loadFromFile(const std::string& path, bool generateMipmaps) {
     stbi_set_flip_vertically_on_load(true);
     int width = 0;
     int height = 0;
     int channels = 0;
     unsigned char* pixels = stbi_load(path.c_str(), &width, &height, &channels, 4);
-    return uploadDecodedImage(pixels, width, height);
+    return uploadDecodedImage(pixels, width, height, generateMipmaps);
 }
 
 bool Texture::loadFromMemory(const unsigned char* data, int size) {
@@ -36,14 +36,15 @@ bool Texture::loadFromMemory(const unsigned char* data, int size) {
     int height = 0;
     int channels = 0;
     unsigned char* pixels = stbi_load_from_memory(data, size, &width, &height, &channels, 4);
-    return uploadDecodedImage(pixels, width, height);
+    return uploadDecodedImage(pixels, width, height, true);
 }
 
-bool Texture::uploadDecodedImage(unsigned char* pixels, int width, int height) {
+bool Texture::uploadDecodedImage(unsigned char* pixels, int width, int height,
+                                 bool generateMipmaps) {
     if (!pixels) {
         return false;
     }
-    upload(width, height, pixels);
+    upload(width, height, pixels, generateMipmaps);
     stbi_image_free(pixels);
     return true;
 }
@@ -65,29 +66,30 @@ void Texture::createCheckerboard(const glm::vec3& colorA, const glm::vec3& color
             pixels[i + 3] = 255;
         }
     }
-    upload(size, size, pixels.data());
+    upload(size, size, pixels.data(), true);
 }
 
-void Texture::bind(unsigned int unit) const {
-    glActiveTexture(GL_TEXTURE0 + unit);
+void Texture::bind() const {
     glBindTexture(GL_TEXTURE_2D, id_);
 }
 
-void Texture::upload(int width, int height, const unsigned char* pixels) {
+void Texture::upload(int width, int height, const unsigned char* pixels, bool generateMipmaps) {
     if (id_ == 0) {
         glGenTextures(1, &id_);
     }
     glBindTexture(GL_TEXTURE_2D, id_);
-    // SRGB: as imagens guardam cores em sRGB (o espaço do monitor). Com este
-    // formato, o OpenGL converte para valores lineares ao ler no shader, que
-    // é onde a iluminação precisa ser calculada.
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                 pixels);
+
+    // Garante leitura byte a byte sem exigir alinhamento de 4 bytes por linha.
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     // Mipmaps: cópias menores da imagem, usadas para o que está longe.
     // Sem elas o chão no horizonte fica cheio de "chuvisco".
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    // No OpenGL 2.1, GL_GENERATE_MIPMAP deve ser definido antes de glTexImage2D.
+    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, generateMipmaps ? GL_TRUE : GL_FALSE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                    generateMipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     // REPEAT: coordenadas maiores que 1 repetem a imagem.
