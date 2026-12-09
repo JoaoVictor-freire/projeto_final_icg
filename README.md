@@ -19,7 +19,7 @@ O projeto implementa as 9 etapas do plano original ([IMPLEMENTACAO.md](IMPLEMENT
 | Integrante | Responsabilidade principal |
 | --- | --- |
 | João Victor Freire | Base do projeto e etapas 1 a 7: build, janela, câmera, carregamento de modelos, cena por arquivo, céu, iluminação, colisão, interação e áudio; escolha e preparação dos assets |
-| Ralf Ferreira | Etapas 8 e 9 (passeio e animação esquelética) e extras gráficos: sombras, ciclo solar, lanterna, neblina, curva Catmull-Rom, wireframe e otimizações de renderização |
+| Ralf Ferreira | Etapas 8 e 9 (passeio e animação esquelética), conversão da renderização para o OpenGL 2.1 com pipeline fixo e extras gráficos: sombras, ciclo solar, lanterna, neblina, curva Catmull-Rom, wireframe e otimizações de renderização |
 | Vinicius Fernandes | Portas articuladas, interiores das construções (versões abertas, mobília e colisão oca) e luzes pontuais dos lampiões |
 
 O detalhamento está em [O que cada integrante fez](#o-que-cada-integrante-fez) e em [Dificuldades e soluções](#dificuldades-e-soluções).
@@ -138,15 +138,16 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 
 | Etapa | O que foi implementado | Responsável | Onde |
 | --- | --- | --- | --- |
-| 1 | CMake com dependências baixadas pelo FetchContent (versões e hashes fixos), janela GLFW com OpenGL 2.1 (pipeline fixo) e stencil de 8 bits, loop com deltaTime e FPS no título | João Victor | `CMakeLists.txt`, `src/core/`, `src/main.cpp` |
-| 2 | Câmera em primeira pessoa (WASD no plano XZ a 5 unidades/s, Shift dobra, pitch limitado a ±89°, altura 1,7) e chão de 100 × 100 subdividido em malha (`Mesh::createGridPlane`) com textura repetida | João Victor | `src/render/GL.h`, `Texture`, `Mesh`, `src/scene/Camera` |
+| 1 | CMake com dependências baixadas pelo FetchContent (versões e hashes fixos), janela GLFW com OpenGL 2.1 (pipeline fixo) e stencil de 8 bits, loop com deltaTime e FPS no título | João Victor; Ralf (OpenGL 2.1) | `CMakeLists.txt`, `src/core/`, `src/main.cpp` |
+| 2 | Câmera em primeira pessoa (WASD no plano XZ a 5 unidades/s, Shift dobra, pitch limitado a ±89°, altura 1,7) e chão de 100 × 100 subdividido em malha (`Mesh::createGridPlane`) com textura repetida | João Victor; Ralf (grade do chão) | `src/render/GL.h`, `Texture`, `Mesh`, `src/scene/Camera` |
 | 3 | Leitura de glTF/FBX/OBJ com o Assimp: cor do material, cor por vértice e textura (embutida ou em arquivo); cubo magenta quando o arquivo falta | João Victor | `src/render/Model` |
-| 4 | Cena lida de `assets/scene.txt`, com cache de modelos, e céu em esfera UV (48 × 24) com foto 360° (`sky.hdr` lida em 8 bits via `stb_image`) | João Victor | `src/scene/Scene`, `Entity`, `src/render/Skybox` |
-| 5 | Iluminação do pipeline fixo (Gouraud por vértice) com sol direcional (`GL_LIGHT0`), luz ambiente global (`GL_LIGHT_MODEL_AMBIENT`), brilho especular separado (`GL_SEPARATE_SPECULAR_COLOR`) e materiais (`GL_COLOR_MATERIAL`) | João Victor | `src/main.cpp`, `src/render/Model`, `src/Config.h` |
+| 4 | Cena lida de `assets/scene.txt`, com cache de modelos, e céu em esfera UV (48 × 24) com foto 360° (`sky.hdr` lida em 8 bits via `stb_image`) | João Victor; Ralf (céu em esfera) | `src/scene/Scene`, `Entity`, `src/render/Skybox` |
+| 5 | Iluminação do pipeline fixo (Gouraud por vértice) com sol direcional (`GL_LIGHT0`), luz ambiente global (`GL_LIGHT_MODEL_AMBIENT`), brilho especular separado (`GL_SEPARATE_SPECULAR_COLOR`) e materiais (`GL_COLOR_MATERIAL`) | João Victor; Ralf (pipeline fixo) | `src/main.cpp`, `src/render/Model`, `src/Config.h` |
 | 6 | Colisão com círculos no plano XZ (vários por objeto comprido, sem frestas nas cercas; objetos com menos de 0,7 de altura não bloqueiam), em passos de até 0,1, e limite do terreno | João Victor | `src/scene/Collision`, `Entity`, `main.cpp` |
 | 7 | Animais com nome, som e estado; E interage com o animal mais próximo a até 3 unidades e 30° da mira; o animal vira para a câmera, pula e toca o som com o miniaudio; aviso no título | João Victor | `src/scene/Animal`, `Interaction`, `src/audio/AudioSystem`, `src/core/Input` |
 | 8 | Passeio autônomo: parado de 2 a 5 s (sorteado), depois anda a 1 unidade/s até um ponto sorteado num círculo de raio 3 em volta da posição inicial; a reação tem prioridade sobre o passeio; animais não se sobrepõem | Ralf | `src/scene/Wander`, `Animal`, `src/Config.h` |
 | 9 | Animação esquelética com skinning na CPU (buffers pré-alocados e reutilizados a cada quadro): ossos, pesos (até 4 por vértice) e clipes lidos do FBX sem `PreTransformVertices`; quadros-chave interpolados (linear e slerp); cada animal tem o seu `Animator`; Idle parado, Walk andando (Idle para quem não tem Walk) e Jump uma vez na reação | Ralf | `src/anim/`, `src/render/SkinnedMesh`, `SkinnedModel` |
+| Conversão | Renderização passada do OpenGL 3.3 Core com shaders para o OpenGL 2.1 com pipeline fixo, como pedido pela disciplina: vertex arrays com `glDrawElements` no lugar de VAO/VBO, pilha de matrizes, `glLight`/`glMaterial` no lugar do shader de Blinn-Phong, `glFog`, sombras planas no lugar do Shadow Mapping, skinning na CPU e céu em esfera texturizada | Ralf | `src/render/`, `src/main.cpp`, `CMakeLists.txt` |
 | Extra | Sombras planas projetadas no chão com stencil buffer, ciclo solar, lanterna Spotlight (`GL_LIGHT1`), neblina linear (`GL_FOG`), passeio de câmera por curva Catmull-Rom, wireframe e opção `--screenshot` | Ralf | `src/main.cpp`, `src/scene/DayCycle`, `src/scene/Spline` |
 | Extra | Portas articuladas na dobradiça, construções abertas com interior, mobília, colisão oca e Point Lights nos lampiões (`GL_LIGHT2`..`GL_LIGHT5`) | Vinicius | `src/scene/Door`, `BuildingCollision.h`, `tools/`, `assets/models/interior/` |
 | Extra | Opções `--scene` e `--camera` e testes automáticos (`ctest`) | João Victor | `src/main.cpp`, `tests/` |
@@ -156,16 +157,17 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 ### João Victor Freire: base do projeto e etapas 1 a 7
 
 - **Repositório e build:** CMake com todas as dependências (GLFW, GLM, stb_image, Assimp e miniaudio) baixadas pelo FetchContent, com versões e hashes fixos, para todos compilarem a mesma coisa no macOS, no Linux e no Windows.
-- **Janela, câmera e chão:** contexto OpenGL 2.1 (pipeline fixo), loop com deltaTime, câmera em primeira pessoa com mouse e WASD e chão subdividido em malha com textura repetida.
-- **Modelos e cena:** carregamento de modelos com o Assimp (cores de material, cores por vértice e texturas), cubo substituto para arquivos faltando, `assets/scene.txt` com cache de modelos e céu em esfera panorâmica 360°.
-- **Iluminação:** iluminação do pipeline fixo (Gouraud por vértice) com sol direcional (`GL_LIGHT0`), luz ambiente global (`GL_LIGHT_MODEL_AMBIENT`) e `GL_COLOR_MATERIAL`.
+- **Janela, câmera e chão:** janela GLFW e loop com deltaTime (feitos em OpenGL 3.3 Core e depois adaptados pelo Ralf ao OpenGL 2.1), câmera em primeira pessoa com mouse e WASD e chão com textura repetida.
+- **Modelos e cena:** carregamento de modelos com o Assimp (cores de material, cores por vértice e texturas), cubo substituto para arquivos faltando, `assets/scene.txt` com cache de modelos e céu com foto 360°.
+- **Iluminação:** primeira versão da iluminação, em Blinn-Phong com sol direcional e luz ambiente do céu e do chão, com as cores e a direção do sol em `src/Config.h`. Na conversão para o pipeline fixo, o Ralf refez a iluminação com `glLight` e `glMaterial`, reaproveitando esses valores.
 - **Colisão:** objetos viram fileiras de círculos no chão, a câmera desliza ao longo deles e não sai do terreno.
 - **Interação e áudio:** classe `Animal`, escolha do animal na mira, reação (giro e pulo), sons com o miniaudio e aviso no título.
 - **Assets:** busca de pacotes com licença livre, escolha, conversão (sons de OGG para WAV) e montagem da fazenda no `scene.txt` com as escalas medidas.
 - **Ferramentas de teste:** opções `--scene` e `--camera` e os primeiros testes automáticos (colisão e interação).
 
-### Ralf Ferreira: etapas 8 e 9 e extras gráficos
+### Ralf Ferreira: etapas 8 e 9, conversão para o pipeline fixo e extras gráficos
 
+- **Conversão para o pipeline fixo:** a disciplina pediu o OpenGL 2.1 com pipeline fixo, como nas atividades práticas, e o projeto estava em OpenGL 3.3 Core com shaders. Toda a renderização foi reescrita: vertex arrays com `glDrawElements`, pilha de matrizes, `glLight` e `glMaterial`, `glFog`, céu em esfera texturizada, chão em grade e remoção do GLAD e dos shaders. A lógica (câmera, cena, colisão, interação, áudio e animação) continuou a mesma.
 - **Etapa 8 (passeio):** módulo `Wander` com sorteio uniforme de destinos dentro do círculo de cada animal, pausas de duração sorteada, separação entre animais e parada quando o animal esbarra em um obstáculo.
 - **Etapa 9 (animação esquelética):** `Bone`, `Animation`, `Animator`, `SkinnedMesh` (skinning na CPU com buffers pré-alocados) e `SkinnedModel`; Idle, Walk e Jump conforme o estado; crossfade de 0,2 s entre clipes; balanço procedural para os animais sem clipe de Walk.
 - **Extras gráficos:** sombras planas projetadas no chão com stencil buffer, ciclo solar (`J`/`K`), lanterna Spotlight (`F`), neblina linear (`GL_FOG`), passeio de câmera pela curva Catmull-Rom (`C`) e wireframe (`V`).
@@ -191,15 +193,16 @@ Basta salvar o arquivo e abrir o programa de novo. Linhas com erro são avisadas
 | Os pacotes de modelos do plano original (itch.io e Kenney) não têm link direto de download | Foram usados pacotes equivalentes da Quaternius no OpenGameArt, também CC0 (ver [Origem dos modelos e assets](#origem-dos-modelos-e-assets)) |
 | O pacote de natureza antigo da Quaternius vem com todos os materiais em cinza (as cores se perderam na exportação para OBJ e FBX) | Árvores e arbustos foram trocados pelas árvores frutíferas e pelo arbusto do Crops Pack, que têm as cores corretas |
 | Os FBX dos animais estão em centímetros: a vaca carregava com mais de 9 metros de comprimento | Escala de cerca de 0,003 no `scene.txt`, calculada a partir do tamanho que o programa mostra no console ao carregar cada modelo |
-| Na iluminação Gouraud (por vértice) do pipeline fixo, um chão com apenas 2 triângulos não recebia corretamente o cone da lanterna nem a luz dos lampiões | O terreno foi subdividido em uma malha regular (`Mesh::createGridPlane`) para oferecer vértices suficientes ao cálculo de iluminação |
 | Ao ganhar o foco da janela, o GLFW recentraliza o cursor, e esse salto girava a câmera | O movimento do mouse é ignorado enquanto a janela está sem foco e no quadro em que o foco volta |
 | Cercas finas: um círculo só não cobria o objeto, e em quadros lentos a câmera podia atravessá-las | Objetos compridos viram uma fileira de círculos, e o movimento da câmera é dividido em passos de no máximo 0,1 unidade, com testes automáticos que tentam atravessar a cerca e a junção entre dois pedaços |
 | O brilho especular deixava uma mancha esbranquiçada na grama quando se olhava na direção do sol | Brilho especular zerado só no chão |
 
-### Etapas 8 e 9 e extras gráficos (Ralf)
+### Etapas 8 e 9, conversão e extras gráficos (Ralf)
 
 | Dificuldade | Solução |
 | --- | --- |
+| O projeto estava em OpenGL 3.3 Core com shaders, mas a disciplina pediu o OpenGL 2.1 com pipeline fixo, como nas atividades práticas | Renderização reescrita com vertex arrays, pilha de matrizes, `glLight`/`glMaterial` e `glFog`; Shadow Mapping trocado por sombras planas e skinning levado para a CPU. Como a lógica já era separada do OpenGL, câmera, cena, colisão, interação e testes não mudaram |
+| Na iluminação Gouraud (por vértice) do pipeline fixo, um chão com apenas 2 triângulos não recebia corretamente o cone da lanterna nem a luz dos lampiões | O terreno foi subdividido em uma malha regular (`Mesh::createGridPlane`) para oferecer vértices suficientes ao cálculo de iluminação |
 | O carregador estático (`Model`) usa `aiProcess_PreTransformVertices`, que aplica as transformações nos vértices e descarta ossos e animações | Caminho separado para os animais (`SkinnedModel` + `src/anim/`), mantendo a mesma escala e orientação do `scene.txt`; validado por testes que comparam as caixas envolventes dos 5 FBX nos dois caminhos |
 | O clipe `Jump` dos FBX já sobe o corpo do animal; somado ao pulo feito em código na etapa 7, causava um pulo duplo | Animais animados tocam uma vez o clipe `Jump`; o pulo em código ficou só para quando o modelo animado não carrega |
 | Porco, ovelha e lhama não têm clipe de Walk no arquivo | Eles passeiam com a Idle e um balanço procedural (pequena subida e inclinação lateral) enquanto andam |
@@ -281,7 +284,7 @@ Se um arquivo faltar, o programa avisa no console e usa um substituto: um cubo m
 | Aula 03 — Luz e Cor | Cores dos materiais (`GL_COLOR_MATERIAL`), separação da componente especular (`GL_SEPARATE_SPECULAR_COLOR`) e combinação multiplicativa com texturas (`GL_MODULATE`) | `src/main.cpp`, `src/render/Texture`, `src/render/Model` |
 | Aulas 05, 06 e 08 — Pipeline OpenGL e Visibilidade | OpenGL 2.1 (pipeline fixo) com vertex arrays em CPU (`glVertexPointer`, `glNormalPointer`, `glTexCoordPointer`, `glColorPointer`, `glDrawElements`), teste de profundidade (`GL_DEPTH_TEST` / Z-buffer), stencil buffer (`GL_STENCIL_TEST`) e visualização da rasterização em modo wireframe (`V`, `glPolygonMode(GL_LINE)`) | `src/core/Window`, `src/render/Mesh`, `src/main.cpp` |
 | Aula 07 — Visualização 3D | Projeção perspectiva (`glm::perspective`), matriz de visualização (`glm::lookAt`), pilhas `GL_PROJECTION`/`GL_MODELVIEW` e câmera em primeira pessoa com `yaw`/`pitch` | `src/scene/Camera`, `src/main.cpp` |
-| Aula 09 — Iluminação | Modelo de iluminação do pipeline fixo com múltiplas fontes: luz ambiente global (`GL_LIGHT_MODEL_AMBIENT`), luz direcional móvel (`GL_LIGHT0`, ciclo dia/pôr do sol/noite em `J`/`K`), **luzes pontuais omnidirecionais (Point Lights)** nos lampiões internos da Casa, Celeiro e Moinho (`GL_LIGHT2`..`GL_LIGHT5`, cor quente e atenuação `1 / (1 + 0,28 d + 0,32 d²)`) e Spotlight na câmera (`GL_LIGHT1`, tecla `F`) com cutoff de 22°, expoente 8 e atenuação `1 / (1 + 0,07 d + 0,017 d²)` | `src/main.cpp`, `src/scene/DayCycle`, `src/scene/Scene` |
+| Aula 09 — Iluminação | Modelo de iluminação do pipeline fixo com múltiplas fontes: luz ambiente global (`GL_LIGHT_MODEL_AMBIENT`), luz direcional móvel (`GL_LIGHT0`, ciclo dia/pôr do sol/noite em `J`/`K`), **luzes pontuais omnidirecionais (Point Lights)** nos lampiões internos da Casa, Celeiro e Moinho (`GL_LIGHT2`..`GL_LIGHT5`, cor quente e atenuação `1 / (1 + 0,28 d + 0,32 d²)`) e Spotlight na câmera (`GL_LIGHT1`, tecla `F`) com cutoff de 22°, expoente 24 e atenuação `1 / (1 + 0,07 d + 0,017 d²)` | `src/main.cpp`, `src/scene/DayCycle`, `src/scene/Scene` |
 | Aula 10 — Sombreamento e Sombras | Sombreamento por vértice (Gouraud, com iluminação nos dois lados via `GL_LIGHT_MODEL_TWO_SIDE`) e sombras planas projetadas sobre o chão (`y = 0`) por matriz direcional, com alpha blending, `glPolygonOffset`, preservação do alpha em `glColorMask` e stencil buffer (`GL_EQUAL` + `GL_INCR`) para não duplicar o escurecimento; omitidas à noite (`shadowStrength == 0`) | `src/main.cpp`, `Scene::drawGeometry` |
 | Aula 11 — Texturas e Atmosfera | Mapeamento UV com repetição no terreno (`GL_REPEAT`), mipmaps (`GL_GENERATE_MIPMAP`), leitura de texturas embutidas e externas via `stb_image` (`GL_RGBA`, `GL_MODULATE`), esfera UV 48 × 24 para o céu 360° (`sky.hdr` em 8 bits, visão só com rotação e escrita de profundidade desligada) e neblina linear (`glEnable(GL_FOG)`, `GL_LINEAR` entre `kFogStart` = 42 e `kFogEnd` = 115) | `src/render/Texture`, `src/render/Skybox`, `src/main.cpp` |
 | Aula 12 — Curvas Paramétricas | Spline cúbica fechada de Catmull-Rom com 8 pontos de controle em 3D guiando o tour automático da câmera (`C`) sobre a fazenda | `src/scene/Spline`, `src/main.cpp` |
